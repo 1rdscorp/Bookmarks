@@ -1,0 +1,16 @@
+services:
+  bookmarks:
+    build: .
+    container_name: bookmarks
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      APP_NAME: "Bookmarks"
+      # Set to "true" to let more people create accounts after the first one.
+      ALLOW_REGISTRATION: "false"
+      MAX_UPLOAD_MB: "50"
+      # Uncomment when running behind an HTTPS reverse proxy (nginx, Caddy, Traefik…)
+      # TRUST_PROXY: "true"
+    volumes:
+      - ./data:/data
