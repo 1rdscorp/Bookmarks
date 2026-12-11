@@ -49,14 +49,13 @@ The same app also runs as a Windows program. It keeps everything on your compute
 
 ### Install
 
-Download it from the [Releases page](https://github.com/1rdscorp/Bookmarks/releases):
-
-- **Bookmarks-Setup-….exe** installs it for your Windows account (no administrator rights needed) with Start menu and desktop shortcuts.
-- **Bookmarks-Portable-….exe** runs without installing.
+Download **Bookmarks-Setup-….exe** from the [Releases page](https://github.com/1rdscorp/Bookmarks/releases) and run it. It installs the app for your Windows account (no administrator rights needed) with Start menu and desktop shortcuts. A newer version installs over the old one and keeps your library.
 
 The app isn't code-signed, so Windows may say "Windows protected your PC". Click **More info → Run anyway**.
 
 There is no sign-in: the app opens straight into your library. Your data is kept in `%APPDATA%\Bookmarks`, which **File → Open data folder** opens. Press **Alt** to show the menu bar.
+
+**Pictures of sites.** When you save a link, the app opens the page in a hidden window and takes a picture of it for the bookmark's card. The picture shows the page as it looks on a laptop screen. To give older bookmarks a picture too, click **Get thumbnails** in the tools panel; pictures you uploaded yourself are kept. The hidden window keeps no cookies and is not allowed to download, open windows, show pop-ups or play sound. The web version has no browser to take pictures with, so its cards use the image the page itself suggests.
 
 ### Use one library on several computers
 
@@ -79,7 +78,7 @@ npm install
 npm start
 ```
 
-`npm start` runs the app from source. On Windows, `npm run dist` builds the installer and the portable app in `desktop/dist`. On Linux or macOS the installer step needs Wine.
+`npm start` runs the app from source. On Windows, `npm run dist` builds the installer in `desktop/dist`. On Linux or macOS the installer step needs Wine.
 
 GitHub Actions builds and tests the Windows app on every pull request, and publishes it as a release when `main` changes (see `.github/workflows/windows-app.yml`).
 

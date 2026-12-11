@@ -80,7 +80,7 @@ export function sendFile(req, res, store, file, { download = false } = {}) {
   fs.createReadStream(filePath, { start, end }).pipe(res);
 }
 
-export function registerFileRoutes(router, { config, store }) {
+export function registerFileRoutes(router, { config, store, screenshot }) {
   const maxUpload = config.maxUploadMb * 1024 * 1024;
 
   // Generic upload (thumbnails, contact photos, avatar). The file stays
@@ -126,10 +126,21 @@ export function registerFileRoutes(router, { config, store }) {
 
   // ------------------------------------------------------- bookmark previews
   const allowPrivate = config.allowPrivateFetch;
+  // Names given to pictures fetched for bookmarks; anything else was uploaded by the user.
+  const FETCHED_PICTURES = new Set(['thumbnail', 'screenshot.jpg']);
+  const uploadedByUser = (userId, fileId) => {
+    try {
+      return !FETCHED_PICTURES.has(store.getFile(userId, fileId).filename);
+    } catch {
+      return false;
+    }
+  };
 
-  async function collectMeta(userId, url) {
+  async function collectMeta(userId, url, { picture = true } = {}) {
+    // Fetching the page first also checks the address is allowed (no private
+    // network addresses) before a browser is pointed at it.
     const meta = await fetchPageMeta(url, { allowPrivate });
-    const out = { title: meta.title, description: meta.description, thumbFile: null, iconFile: null };
+    const out = { title: meta.title, description: meta.description, thumbFile: null, thumbShot: false, iconFile: null };
     const save = async (imageUrl, max, name) => {
       if (!imageUrl) return null;
       try {
@@ -139,10 +150,25 @@ export function registerFileRoutes(router, { config, store }) {
         return null;
       }
     };
-    [out.thumbFile, out.iconFile] = await Promise.all([
-      save(meta.imageUrl, 6 * 1024 * 1024, 'thumbnail'),
-      save(meta.iconUrl, 512 * 1024, 'icon'),
-    ]);
+    // The desktop app can photograph the page itself, like a browser's
+    // start page does; otherwise use the image the page suggests.
+    const shoot = async () => {
+      if (!picture || !screenshot || !meta.page) return null;
+      try {
+        const jpeg = await screenshot(meta.finalUrl || url, { allowPrivate });
+        return jpeg?.length ? store.saveFile(userId, { filename: 'screenshot.jpg', mime: 'image/jpeg', buffer: jpeg }).id : null;
+      } catch {
+        return null;
+      }
+    };
+    const [shot, icon] = await Promise.all([shoot(), save(meta.iconUrl, 512 * 1024, 'icon')]);
+    out.iconFile = icon;
+    if (shot) {
+      out.thumbFile = shot;
+      out.thumbShot = true;
+    } else if (picture) {
+      out.thumbFile = await save(meta.imageUrl, 6 * 1024 * 1024, 'thumbnail');
+    }
     return out;
   }
 
@@ -163,14 +189,19 @@ export function registerFileRoutes(router, { config, store }) {
     const item = store.getItem(ctx.user.id, ctx.params.id);
     if (item.module !== 'bookmarks') throw new HttpError(400, 'Not a bookmark');
     if (!/^https?:/i.test(item.data.url || '')) throw new HttpError(400, 'Only http(s) bookmarks have previews');
+    // "Get thumbnails" keeps a picture the user uploaded; "Refresh preview" replaces it.
+    const keep = Boolean(body.keepUploaded && item.data.thumbFile && uploadedByUser(ctx.user.id, item.data.thumbFile));
     let meta;
     try {
-      meta = await collectMeta(ctx.user.id, item.data.url);
+      meta = await collectMeta(ctx.user.id, item.data.url, { picture: !keep });
     } catch (err) {
       throw new HttpError(422, `Could not load the page: ${err.message}`);
     }
     const data = {};
-    if (meta.thumbFile) data.thumbFile = meta.thumbFile;
+    if (meta.thumbFile) {
+      data.thumbFile = meta.thumbFile;
+      data.thumbShot = meta.thumbShot;
+    }
     if (meta.iconFile) data.iconFile = meta.iconFile;
     if (meta.description && (body.overwrite || !item.data.description)) data.description = meta.description;
     const patch = { data };

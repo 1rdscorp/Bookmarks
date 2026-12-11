@@ -88,9 +88,9 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-export function createApp({ db, config, store = new Store(db, config), sync = null }) {
+export function createApp({ db, config, store = new Store(db, config), sync = null, screenshot = null }) {
   const router = new Router();
-  const deps = { db, config, store, sync };
+  const deps = { db, config, store, sync, screenshot };
   registerAuthRoutes(router, deps);
   registerDataRoutes(router, deps);
   registerFileRoutes(router, deps);

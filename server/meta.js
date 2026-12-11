@@ -219,7 +219,7 @@ export async function fetchPageMeta(url, { allowPrivate = false } = {}) {
   });
   const type = String(res.headers['content-type'] || '');
   if (res.status >= 400) {
-    return { title: '', description: '', imageUrl: '', iconUrl: new URL('/favicon.ico', res.url).href, finalUrl: res.url.href, status: res.status };
+    return { title: '', description: '', imageUrl: '', iconUrl: new URL('/favicon.ico', res.url).href, finalUrl: res.url.href, status: res.status, page: true };
   }
   if (type && !/html|xml/i.test(type)) {
     // Not a web page (a PDF, an image...): use the file name as title.
@@ -231,10 +231,11 @@ export async function fetchPageMeta(url, { allowPrivate = false } = {}) {
       iconUrl: new URL('/favicon.ico', res.url).href,
       finalUrl: res.url.href,
       status: res.status,
+      page: false,
     };
   }
   const html = decodeBody(res.headers, res.body);
-  return { ...parseHtmlMeta(html, res.url), finalUrl: res.url.href, status: res.status };
+  return { ...parseHtmlMeta(html, res.url), finalUrl: res.url.href, status: res.status, page: true };
 }
 
 /** Identify common image formats from their first bytes. */

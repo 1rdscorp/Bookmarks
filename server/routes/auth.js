@@ -56,7 +56,7 @@ function validateCredentials({ username, password }) {
   return { name, password };
 }
 
-export function registerAuthRoutes(router, { db, config, store }) {
+export function registerAuthRoutes(router, { db, config, store, screenshot }) {
   const limiter = new RateLimiter({ max: 20 });
   const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   const registrationOpen = () => !config.desktop && (config.allowRegistration || userCount() === 0);
@@ -69,6 +69,7 @@ export function registerAuthRoutes(router, { db, config, store }) {
   router.get('/api/auth/status', (ctx) => ({
     appName: config.appName,
     desktop: Boolean(config.desktop),
+    screenshots: Boolean(screenshot),
     user: ctx.user ? loadUser(ctx.user.id) : null,
     registrationOpen: registrationOpen(),
     firstUser: userCount() === 0,

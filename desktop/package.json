@@ -1,6 +1,6 @@
 {
   "name": "bookmarks-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Bookmarks, contacts, notes and documents on your desktop, synced between computers.",
   "author": "Bookmarks",
@@ -27,8 +27,7 @@
     "win": {
       "icon": "resources/icon.png",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        { "target": "nsis", "arch": ["x64"] }
       ]
     },
     "nsis": {
@@ -38,9 +37,6 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Bookmarks",
       "artifactName": "Bookmarks-Setup-${version}.exe"
-    },
-    "portable": {
-      "artifactName": "Bookmarks-Portable-${version}.exe"
     },
     "linux": {
       "icon": "resources/icon.png",

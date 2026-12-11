@@ -14,6 +14,8 @@ export const MODULES = {
       description: S(4000),
       notes: S(20000),
       thumbFile: FILE,
+      // The picture is a screenshot of the site (desktop app), not the page's own image.
+      thumbShot: BOOL,
       iconFile: FILE,
       visits: NUM,
       lastVisited: S(40),
