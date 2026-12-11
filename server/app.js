@@ -8,6 +8,7 @@ import { registerDataRoutes } from './routes/data.js';
 import { registerFileRoutes } from './routes/files.js';
 import { registerIoRoutes } from './routes/io.js';
 import { registerPublicRoutes } from './routes/public.js';
+import { registerSyncRoutes } from './routes/sync.js';
 import { Store } from './store.js';
 import { HttpError, sendJson } from './util.js';
 
@@ -87,15 +88,16 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-export function createApp({ db, config }) {
-  const store = new Store(db, config);
+export function createApp({ db, config, store = new Store(db, config), sync = null }) {
   const router = new Router();
-  const deps = { db, config, store };
+  const deps = { db, config, store, sync };
   registerAuthRoutes(router, deps);
   registerDataRoutes(router, deps);
   registerFileRoutes(router, deps);
   registerIoRoutes(router, deps);
-  registerPublicRoutes(router, deps);
+  // The desktop app is personal: no public page there, but syncing between computers.
+  if (!config.desktop) registerPublicRoutes(router, deps);
+  if (sync) registerSyncRoutes(router, deps);
 
   async function handleApi(req, res, url) {
     const match = router.match(req.method, url.pathname);
@@ -116,6 +118,12 @@ export function createApp({ db, config }) {
 
   const handler = async (req, res) => {
     setBaseHeaders(res);
+    // The desktop app listens on 127.0.0.1 only. Refusing other Host names
+    // stops web pages from reaching it through DNS rebinding.
+    if (config.allowedHosts && !config.allowedHosts.includes(String(req.headers.host || '').toLowerCase())) {
+      sendJson(res, 403, { error: 'Forbidden' });
+      return;
+    }
     let url;
     try {
       url = new URL(req.url, 'http://localhost');

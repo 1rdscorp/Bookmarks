@@ -67,6 +67,41 @@ const MIGRATIONS = [
   CREATE INDEX files_item ON files(item_id);
   CREATE INDEX files_user ON files(user_id);
   `,
+  // v2 — global ids and bookkeeping for syncing between computers (server/sync.js)
+  `
+  ALTER TABLE folders ADD COLUMN uid TEXT;
+  ALTER TABLE items ADD COLUMN uid TEXT;
+  UPDATE folders SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL;
+  UPDATE items SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL;
+  CREATE UNIQUE INDEX folders_uid ON folders(uid);
+  CREATE UNIQUE INDEX items_uid ON items(uid);
+  CREATE TRIGGER folders_new_uid AFTER INSERT ON folders WHEN NEW.uid IS NULL
+    BEGIN UPDATE folders SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+  CREATE TRIGGER items_new_uid AFTER INSERT ON items WHEN NEW.uid IS NULL
+    BEGIN UPDATE items SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+
+  CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT);
+  CREATE TABLE sync_outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    tbl TEXT NOT NULL,
+    row_id INTEGER,
+    user_id INTEGER,
+    uid TEXT,
+    op TEXT NOT NULL,
+    cols TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE sync_versions (
+    tbl TEXT NOT NULL, uid TEXT NOT NULL, col TEXT NOT NULL, hlc TEXT NOT NULL,
+    PRIMARY KEY (tbl, uid, col)
+  ) WITHOUT ROWID;
+  CREATE TABLE sync_tombstones (
+    tbl TEXT NOT NULL, uid TEXT NOT NULL, hlc TEXT NOT NULL,
+    PRIMARY KEY (tbl, uid)
+  ) WITHOUT ROWID;
+  CREATE TABLE sync_cursors (device TEXT PRIMARY KEY, seq INTEGER NOT NULL);
+  CREATE TABLE sync_pending (id INTEGER PRIMARY KEY, change TEXT NOT NULL);
+  CREATE TABLE sync_hashes (file_id TEXT PRIMARY KEY, sha TEXT NOT NULL);
+  `,
 ];
 
 export function openDb(dataDir) {

@@ -1,0 +1,71 @@
+name: Windows app
+
+# Builds the Windows installer on a real Windows machine, checks that the
+# built app starts and syncs, and publishes it as a release when main changes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Test the server on Windows
+        run: npm test
+
+      - name: Install the build tools
+        working-directory: desktop
+        run: npm ci
+
+      - name: Build the installer and the portable app
+        working-directory: desktop
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Check that the built app starts, saves and syncs
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $env:BOOKMARKS_USER_DATA = Join-Path $env:RUNNER_TEMP 'bookmarks-self-test'
+          $env:BOOKMARKS_SELF_TEST_OUT = Join-Path $env:RUNNER_TEMP 'self-test.json'
+          $app = Start-Process -FilePath 'dist\win-unpacked\Bookmarks.exe' -ArgumentList '--self-test' -Wait -PassThru
+          if (Test-Path $env:BOOKMARKS_SELF_TEST_OUT) { Get-Content $env:BOOKMARKS_SELF_TEST_OUT }
+          if ($app.ExitCode -ne 0) { throw "The self-test failed (exit code $($app.ExitCode))" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bookmarks-Windows
+          path: |
+            desktop/dist/Bookmarks-Setup-*.exe
+            desktop/dist/Bookmarks-Portable-*.exe
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          files="desktop/dist/Bookmarks-Setup-$version.exe desktop/dist/Bookmarks-Portable-$version.exe"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            gh release upload "v$version" $files --clobber
+          else
+            gh release create "v$version" $files --target "$GITHUB_SHA" \
+              --title "Bookmarks $version for Windows" --notes-file desktop/RELEASE_NOTES.md
+          fi

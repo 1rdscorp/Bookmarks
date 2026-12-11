@@ -3,7 +3,7 @@ import {
 } from '../auth.js';
 import { HttpError, nowIso, readJson, str } from '../util.js';
 
-const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
   views: { bookmarks: 'grid', contacts: 'grid', notes: 'grid', docs: 'grid' },
   sort: { bookmarks: 'manual', contacts: 'name', notes: 'manual', docs: 'manual' },
   openInNewTab: true,
@@ -59,11 +59,16 @@ function validateCredentials({ username, password }) {
 export function registerAuthRoutes(router, { db, config, store }) {
   const limiter = new RateLimiter({ max: 20 });
   const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-  const registrationOpen = () => config.allowRegistration || userCount() === 0;
+  const registrationOpen = () => !config.desktop && (config.allowRegistration || userCount() === 0);
+  // The desktop app signs its one user in by itself; there is no password to use.
+  const notInDesktop = () => {
+    if (config.desktop) throw new HttpError(403, 'Not available in the desktop app');
+  };
   const loadUser = (id) => publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
 
   router.get('/api/auth/status', (ctx) => ({
     appName: config.appName,
+    desktop: Boolean(config.desktop),
     user: ctx.user ? loadUser(ctx.user.id) : null,
     registrationOpen: registrationOpen(),
     firstUser: userCount() === 0,
@@ -89,6 +94,7 @@ export function registerAuthRoutes(router, { db, config, store }) {
   }, { auth: false });
 
   router.post('/api/auth/login', async (ctx) => {
+    notInDesktop();
     const ip = clientIp(ctx.req, config);
     limiter.check(`login:${ip}`);
     const body = await readJson(ctx.req);
@@ -103,6 +109,7 @@ export function registerAuthRoutes(router, { db, config, store }) {
   }, { auth: false });
 
   router.post('/api/auth/logout', (ctx) => {
+    notInDesktop();
     destroySession(db, ctx.req);
     ctx.res.setHeader('Set-Cookie', clearSessionCookie(ctx.req, config));
     return { ok: true };
@@ -137,6 +144,7 @@ export function registerAuthRoutes(router, { db, config, store }) {
   });
 
   router.post('/api/me/password', async (ctx) => {
+    notInDesktop();
     limiter.check(`pw:${ctx.user.id}`);
     const body = await readJson(ctx.req);
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(ctx.user.id);
@@ -154,7 +162,7 @@ export function registerAuthRoutes(router, { db, config, store }) {
 }
 
 /** Give a brand new account a little starter content. */
-function seedNewUser(store, userId) {
+export function seedNewUser(store, userId) {
   store.tx(() => {
     const dev = store.createFolder(userId, { module: 'bookmarks', name: 'Programming', color: '' });
     store.createFolder(userId, { module: 'bookmarks', name: 'Reading', color: 'yellow' });

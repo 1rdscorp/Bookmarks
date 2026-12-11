@@ -792,3 +792,25 @@ kbd { background: #f4f4f4; border: 1px solid #ccc; border-bottom-width: 2px; bor
 @media (hover: none) {
   .item-check, .item-actions { opacity: 1; }
 }
+
+/* ---------------------------------------------------------------- sync (desktop app) */
+.sync-dialog { display: flex; flex-direction: column; gap: 14px; }
+.sync-dialog p { margin: 0; line-height: 1.5; }
+.sync-points { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: #444; line-height: 1.45; }
+.sync-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sync-state { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #f4f7fb; border: 1px solid #dde5ee; border-radius: 6px; }
+.sync-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.sync-dot.good { background: #2e9d57; box-shadow: 0 0 0 3px rgba(46, 157, 87, 0.18); }
+.sync-dot.bad { background: #d9534f; box-shadow: 0 0 0 3px rgba(217, 83, 79, 0.18); }
+.sync-sub { color: #666; font-size: 12px; }
+.sync-path { display: flex; align-items: center; gap: 8px; }
+.sync-path code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: #f6f6f6; border: 1px solid #e2e2e2; border-radius: 4px; padding: 6px 8px; font-size: 12px; }
+.sync-devices { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid #e2e2e2; border-radius: 6px; }
+.sync-devices li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.sync-devices li + li { border-top: 1px solid #eee; }
+.sync-devices .icon { width: 16px; height: 16px; color: var(--blue); }
+.sync-device-name { flex: 1; }
+.sync-device-name em { color: #666; font-style: normal; }
+.sync-join { display: flex; flex-direction: column; gap: 10px; }
+.sync-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px 12px; text-align: left; white-space: normal; line-height: 1.35; }
+.sync-choice span { font-weight: normal; font-size: 12px; opacity: 0.85; }

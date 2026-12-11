@@ -10,6 +10,7 @@ import { contactsModule } from './views/contacts.js';
 import * as dialogs from './views/dialogs.js';
 import { docsModule } from './views/docs.js';
 import { notesModule } from './views/notes.js';
+import { syncDialog, syncSummary } from './views/sync.js';
 
 const MODULES = { bookmarks: bookmarksModule, contacts: contactsModule, notes: notesModule, docs: docsModule };
 const ORDER = ['bookmarks', 'contacts', 'notes', 'docs'];
@@ -271,15 +272,17 @@ function renderHeader() {
     'aria-haspopup': 'menu',
     onclick: (e) => {
       e.stopPropagation();
+      const desktop = S.status.desktop;
       showMenu(accountBtn, [
-        { header: `Signed in as ${S.user.username}` },
+        desktop ? { header: S.user.displayName } : { header: `Signed in as ${S.user.username}` },
         { label: 'Settings', icon: 'settings', onClick: () => dialogs.settingsDialog() },
-        { label: 'Public page', icon: 'globe', onClick: () => dialogs.publicDialog() },
+        desktop
+          ? { label: 'Sync between computers', icon: 'cloud', onClick: () => syncDialog() }
+          : { label: 'Public page', icon: 'globe', onClick: () => dialogs.publicDialog() },
         { label: 'Import', icon: 'import', onClick: () => dialogs.importDialog() },
         { label: 'Export', icon: 'export', onClick: () => dialogs.exportDialog() },
         { label: 'Help', icon: 'help', onClick: () => dialogs.helpDialog() },
-        'divider',
-        { label: 'Sign out', icon: 'logout', onClick: signOut },
+        ...(desktop ? [] : ['divider', { label: 'Sign out', icon: 'logout', onClick: signOut }]),
       ]);
     },
   }, avatarEl(40), h('span.account-name', S.user.displayName, icon('chevron-down', 'account-caret')));
@@ -1034,6 +1037,11 @@ function renderTools() {
   ui.tools.append(toolsSection('data', 'Data Exchange', h('div.tool-links',
     toolLink('import', 'Import', () => dialogs.importDialog()),
     toolLink('export', 'Export', () => dialogs.exportDialog()))));
+  if (S.status.desktop) {
+    ui.syncLine = h('span', syncSummary(S.sync));
+    ui.tools.append(toolsSection('sync', 'Sync', h('div.tool-links',
+      h('button.tool-link', { type: 'button', onclick: () => syncDialog() }, icon('cloud'), ui.syncLine))));
+  }
 
   const st = S.stats;
   if (st) {
@@ -1124,6 +1132,38 @@ function start() {
   buildLayout();
   window.addEventListener('hashchange', onRoute);
   onRoute();
+  if (S.status.desktop) watchSync();
+}
+
+/**
+ * Desktop app: check the sync status every few seconds and reload when
+ * another computer's changes arrive, but not while the user is typing or
+ * has a dialog open (that would throw away what they are doing).
+ */
+function watchSync() {
+  let seen = null;
+  let stale = false;
+  const busy = () => {
+    const el = document.activeElement;
+    return hasOpenModal() || Boolean(drag)
+      || Boolean(el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)));
+  };
+  const poll = async () => {
+    try {
+      S.sync = await api.get('/api/sync');
+    } catch {
+      return;
+    }
+    if (ui.syncLine) ui.syncLine.textContent = syncSummary(S.sync);
+    if (seen !== null && S.sync.revision !== seen) stale = true;
+    seen = S.sync.revision;
+    if (stale && !busy()) {
+      stale = false;
+      await app.reload();
+    }
+  };
+  poll();
+  setInterval(poll, 4000);
 }
 
 app.refreshHeader = () => {
