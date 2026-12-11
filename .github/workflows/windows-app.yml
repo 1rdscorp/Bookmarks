@@ -1,11 +1,10 @@
 name: Windows app
 
-# Builds the Windows installer on a real Windows machine, checks that the
-# built app starts and syncs, and publishes it as a release when main changes.
+# Builds the Windows installer on a real Windows machine and checks that the
+# built app starts and syncs, on every push (pull requests show the result of
+# their branch's run). When main changes, it also publishes a release.
 on:
   push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
