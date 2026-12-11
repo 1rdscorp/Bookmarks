@@ -43,6 +43,43 @@ docker compose up -d
 
 Data is stored in `./data` next to `docker-compose.yml`.
 
+## Put it online
+
+The app needs a host that keeps it running and gives it a **persistent disk** for its data. Static and serverless hosts such as GitHub Pages, Netlify and Vercel won't work.
+
+**Whichever host you use, open the new site and create your account straight away.** The first account becomes the owner, and sign-ups close after that.
+
+### Render (one click)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/1rdscorp/Bookmarks)
+
+1. Click the button and sign in to Render with GitHub.
+2. Check the settings Render shows and click **Deploy Blueprint**. Everything comes from [`render.yaml`](render.yaml): the Dockerfile build, a 1 GB disk mounted at `/data`, and the environment variables.
+3. When the deploy finishes, open the `https://….onrender.com` address shown for the service.
+
+Notes:
+- Render only attaches disks to **paid** instance types, so the free plan can't be used.
+- The service is offline for a few seconds during each deploy.
+- Every push to `main` redeploys automatically.
+- Servers default to Oregon (US). To use another region (`ohio`, `virginia`, `frankfurt`, `singapore`), add `region: <name>` to `render.yaml` *before* the first deploy. It can't be changed afterwards.
+
+### Railway
+
+1. Sign in at [railway.com](https://railway.com) with GitHub. Create a **New Project → Deploy from GitHub repo** and pick this repository. Railway finds the `Dockerfile` and builds it.
+2. Add a **volume** to the service and set its mount path to **`/data`**. Without a volume, every deploy erases your data.
+3. In the service's **Variables**, add `TRUST_PROXY` = `true`.
+4. In **Settings → Networking → Public Networking**, click **Generate Domain**. Railway detects the port automatically.
+
+Notes:
+- The free plan's volume holds 0.5 GB; paid plans start larger.
+- The service is briefly offline during each deploy.
+
+### Your own server
+
+Run `docker compose up -d` and put an HTTPS reverse proxy such as Caddy, nginx or Traefik in front of it. Then set `TRUST_PROXY=true` in `docker-compose.yml`.
+
+The container starts as root only to give the `node` user ownership of `/data`. That folder is usually owned by root when it's a new bind-mount folder or a hosting platform's disk. The app itself always runs as `node`.
+
 ## Configuration
 
 Set these as environment variables:
@@ -55,12 +92,10 @@ Set these as environment variables:
 | `APP_NAME` | `Bookmarks` | Name shown in the header and browser tab |
 | `ALLOW_REGISTRATION` | `false` | Allow new accounts after the first one |
 | `MAX_UPLOAD_MB` | `50` | Maximum size of one uploaded file |
-| `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` / `X-Forwarded-Proto` (set when behind a reverse proxy) |
+| `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` / `X-Forwarded-Proto` from a reverse proxy or hosting platform. `true` means one proxy; use a number if several are chained. |
 | `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` on HTTPS requests; `true` / `false` force it |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts |
 | `ALLOW_PRIVATE_FETCH` | `false` | Let the link-preview fetcher reach private or LAN addresses. Leave this off on a public server. |
-
-To put the app on the internet, run it behind an HTTPS reverse proxy such as Caddy, nginx or Traefik, and set `TRUST_PROXY=true`.
 
 ## Backups
 
@@ -106,6 +141,8 @@ public/            the web app (vanilla JS, no build step)
   js/views/        bookmarks, contacts, notes, docs, dialogs
   css/app.css
 test/              API tests (node:test)
+docker/            container entrypoint (fixes /data ownership, drops root)
+render.yaml        Render Blueprint for one-click deploys
 ```
 
 ## Security notes

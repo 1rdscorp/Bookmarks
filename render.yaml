@@ -1,0 +1,31 @@
+# Render Blueprint: deploys this app with a persistent disk for its data.
+# One-click deploy: https://render.com/deploy?repo=https://github.com/1rdscorp/Bookmarks
+# Disks need a paid instance type, and a service with a disk runs as a single
+# instance that is briefly offline during each deploy.
+services:
+  - type: web
+    name: bookmarks
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/auth/status
+    # Redeploy whenever the main branch changes.
+    autoDeployTrigger: commit
+    # The database and uploaded files live here. You can make the disk larger
+    # later in the Render dashboard, but never smaller.
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DATA_DIR
+        value: /data
+      # Render's HTTPS proxy sits in front of the app.
+      - key: TRUST_PROXY
+        value: "true"
+      - key: APP_NAME
+        value: Bookmarks
+      # Only the first account can sign up. Set to "true" to let others join.
+      - key: ALLOW_REGISTRATION
+        value: "false"
