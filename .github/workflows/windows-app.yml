@@ -42,7 +42,13 @@ jobs:
         run: |
           $env:BOOKMARKS_USER_DATA = Join-Path $env:RUNNER_TEMP 'bookmarks-self-test'
           $env:BOOKMARKS_SELF_TEST_OUT = Join-Path $env:RUNNER_TEMP 'self-test.json'
-          $app = Start-Process -FilePath 'dist\win-unpacked\Bookmarks.exe' -ArgumentList '--self-test' -Wait -PassThru
+          $exe = Resolve-Path 'dist\win-unpacked\Bookmarks.exe'
+          $app = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+          $null = $app.Handle # keeps the exit code readable after the app exits
+          if (-not $app.WaitForExit(180000)) {
+            Stop-Process -Id $app.Id -Force
+            throw 'The self-test did not finish within 3 minutes'
+          }
           if (Test-Path $env:BOOKMARKS_SELF_TEST_OUT) { Get-Content $env:BOOKMARKS_SELF_TEST_OUT }
           if ($app.ExitCode -ne 0) { throw "The self-test failed (exit code $($app.ExitCode))" }
 

@@ -268,7 +268,14 @@ async function main() {
       deviceName: process.env.BOOKMARKS_DEVICE_NAME || os.hostname(),
     });
   } catch (err) {
-    dialog.showErrorBox(`${APP_NAME} could not start`, String(err?.stack || err));
+    if (selfTest) {
+      // No dialog: nobody is there to close it.
+      const result = JSON.stringify({ ok: false, error: `Could not start: ${err?.stack || err}` }, null, 2);
+      if (process.env.BOOKMARKS_SELF_TEST_OUT) fs.writeFileSync(process.env.BOOKMARKS_SELF_TEST_OUT, result);
+      else console.log(result);
+    } else {
+      dialog.showErrorBox(`${APP_NAME} could not start`, String(err?.stack || err));
+    }
     app.exit(1);
     return;
   }
