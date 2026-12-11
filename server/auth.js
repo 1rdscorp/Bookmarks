@@ -104,8 +104,15 @@ export class RateLimiter {
 }
 
 export function clientIp(req, config) {
-  if (config.trustProxy && req.headers['x-forwarded-for']) {
-    return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  const hops = config.trustProxy === true ? 1 : Number(config.trustProxy) || 0;
+  const forwarded = req.headers['x-forwarded-for'];
+  if (hops > 0 && forwarded) {
+    // Each proxy appends the address it received the request from, so the
+    // leftmost entries can be forged by the client. Count back from the right
+    // past the trusted proxies instead.
+    const chain = String(forwarded).split(',').map((part) => part.trim()).filter(Boolean);
+    const ip = chain[Math.max(chain.length - hops, 0)];
+    if (ip) return ip;
   }
   return req.socket.remoteAddress || 'unknown';
 }

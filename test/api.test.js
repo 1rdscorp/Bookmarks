@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from '../server/app.js';
+import { clientIp } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { openDb } from '../server/db.js';
 import { isPrivateAddress, parseHtmlMeta } from '../server/meta.js';
@@ -84,6 +85,27 @@ describe('unit helpers', () => {
     assert.equal(normalizeUrl('javascript:alert(1)'), null);
     assert.equal(normalizeUrl('data:text/html,hi'), null);
     assert.equal(normalizeUrl(''), '');
+  });
+
+  test('clientIp ignores forged X-Forwarded-For entries', () => {
+    const req = (xff) => ({ headers: xff ? { 'x-forwarded-for': xff } : {}, socket: { remoteAddress: '10.0.0.9' } });
+    const forged = '6.6.6.6, 203.0.113.7';
+    assert.equal(clientIp(req(forged), { trustProxy: 0 }), '10.0.0.9');
+    assert.equal(clientIp(req(forged), { trustProxy: 1 }), '203.0.113.7');
+    assert.equal(clientIp(req(forged), { trustProxy: true }), '203.0.113.7');
+    assert.equal(clientIp(req('6.6.6.6, 203.0.113.7, 10.1.1.1'), { trustProxy: 2 }), '203.0.113.7');
+    assert.equal(clientIp(req(''), { trustProxy: 1 }), '10.0.0.9');
+
+    const saved = process.env.TRUST_PROXY;
+    try {
+      for (const [value, hops] of [['true', 1], ['2', 2], ['false', 0], ['', 0]]) {
+        process.env.TRUST_PROXY = value;
+        assert.equal(loadConfig().trustProxy, hops);
+      }
+    } finally {
+      if (saved === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = saved;
+    }
   });
 
   test('parseHtmlMeta extracts title, description, image and icon', () => {
