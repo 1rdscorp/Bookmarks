@@ -4,7 +4,9 @@ import { HttpError, nowIso, parseCookies, serializeCookie } from './util.js';
 
 const scrypt = promisify(crypto.scrypt);
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-export const SESSION_COOKIE = 'sid';
+// Named after the app: cookies are shared by every port on a host, and other
+// programs on 127.0.0.1 (where the desktop app runs) often use "sid".
+export const SESSION_COOKIE = 'bookmarks_session';
 
 export async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -22,11 +24,11 @@ export async function verifyPassword(password, stored) {
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
-export function createSession(db, userId, days) {
+export function createSession(db, userId, days, kind = 'web') {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + days * 86400_000).toISOString();
-  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-    .run(hashToken(token), userId, nowIso(), expires);
+  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, kind) VALUES (?, ?, ?, ?, ?)')
+    .run(hashToken(token), userId, nowIso(), expires, kind);
   return { token, maxAge: days * 86400 };
 }
 
@@ -40,7 +42,7 @@ export function userFromRequest(db, req) {
   if (!token) return null;
   const row = db
     .prepare(
-      `SELECT u.id, u.username, u.display_name, u.settings, u.created_at, s.expires_at
+      `SELECT u.id, u.username, u.display_name, u.settings, u.created_at, s.expires_at, s.kind AS session_kind
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?`,
     )

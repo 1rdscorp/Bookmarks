@@ -71,6 +71,8 @@ export function registerAuthRoutes(router, { db, config, store, screenshot }) {
     desktop: Boolean(config.desktop),
     screenshots: Boolean(screenshot),
     user: ctx.user ? loadUser(ctx.user.id) : null,
+    // 'app' (the desktop app's window), 'browser' (opened from it) or 'web'.
+    session: ctx.user ? ctx.user.session_kind : null,
     registrationOpen: registrationOpen(),
     firstUser: userCount() === 0,
   }), { auth: false });
@@ -110,7 +112,9 @@ export function registerAuthRoutes(router, { db, config, store, screenshot }) {
   }, { auth: false });
 
   router.post('/api/auth/logout', (ctx) => {
-    notInDesktop();
+    // In the desktop app only a browser opened from it can sign out; the
+    // app's own window is always signed in.
+    if (config.desktop && ctx.user?.session_kind !== 'browser') notInDesktop();
     destroySession(db, ctx.req);
     ctx.res.setHeader('Set-Cookie', clearSessionCookie(ctx.req, config));
     return { ok: true };

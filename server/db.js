@@ -102,6 +102,11 @@ const MIGRATIONS = [
   CREATE TABLE sync_pending (id INTEGER PRIMARY KEY, change TEXT NOT NULL);
   CREATE TABLE sync_hashes (file_id TEXT PRIMARY KEY, sha TEXT NOT NULL);
   `,
+  // v3: what a session belongs to. 'web' (signed in with a password), or in
+  // the desktop app 'app' (its own window) or 'browser' (opened from the app).
+  `
+  ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'web';
+  `,
 ];
 
 export function openDb(dataDir) {

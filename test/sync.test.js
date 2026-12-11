@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { loadConfig } from '../server/config.js';
 import { openDb } from '../server/db.js';
+import { SESSION_COOKIE } from '../server/auth.js';
 import { startDesktopServer } from '../server/desktop.js';
 import { Store } from '../server/store.js';
 import { SYNC_FOLDER_NAME, SyncService } from '../server/sync.js';
@@ -375,7 +376,7 @@ describe('desktop server', () => {
       const call = (method, p, body, headers = {}) => fetch(`${app.url}${p}`, {
         method,
         headers: {
-          Cookie: `sid=${token}`, 'X-Requested-With': 'fetch', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers,
+          Cookie: `${SESSION_COOKIE}=${token}`, 'X-Requested-With': 'fetch', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers,
         },
         body: body ? JSON.stringify(body) : undefined,
       });
@@ -416,5 +417,117 @@ describe('desktop server', () => {
     } finally {
       await app.close();
     }
+  });
+
+  test('signs a web browser in with a one-time link', async () => {
+    const dataDir = tmpDir('bh-desktop-');
+    const app = await startDesktopServer({ dataDir, port: 0, syncInterval: 0, deviceName: 'Test PC', log: quiet });
+    try {
+      const call = (cookie, method, p, body) => fetch(`${app.url}${p}`, {
+        method,
+        redirect: 'manual',
+        headers: {
+          ...(cookie ? { Cookie: cookie } : {}),
+          'X-Requested-With': 'fetch',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const json = async (res) => {
+        assert.equal(res.status, 200, `${res.url}: ${res.status}`);
+        return res.json();
+      };
+      const appCookie = `${SESSION_COOKIE}=${app.newSessionToken()}`;
+      assert.equal((await json(await call(appCookie, 'GET', '/api/auth/status'))).session, 'app');
+
+      // Not signed in: no library, and no way to make a link.
+      const nobody = await json(await call(null, 'GET', '/api/auth/status'));
+      assert.equal(nobody.user, null);
+      assert.equal((await call(null, 'POST', '/api/desktop/browser-link')).status, 401);
+      assert.equal((await call(null, 'GET', '/api/desktop/open?token=made-up')).status, 410);
+
+      const browsers = await json(await call(appCookie, 'GET', '/api/desktop/browsers'));
+      assert.deepEqual(browsers, { count: 0, address: app.url, linkMinutes: 10 });
+
+      // The app's window makes a link; opening it signs the browser in once.
+      const { url, expiresInMinutes } = await json(await call(appCookie, 'POST', '/api/desktop/browser-link'));
+      assert.equal(expiresInMinutes, 10);
+      assert.ok(url.startsWith(`${app.url}/api/desktop/open?token=`));
+      const opened = await fetch(url, { redirect: 'manual' });
+      assert.equal(opened.status, 302);
+      assert.equal(opened.headers.get('location'), '/');
+      const setCookie = opened.headers.get('set-cookie');
+      assert.match(setCookie, /HttpOnly/);
+      assert.match(setCookie, /SameSite=Lax/);
+      const browserCookie = setCookie.split(';')[0];
+      assert.ok(browserCookie.startsWith(`${SESSION_COOKIE}=`));
+      const again = await fetch(url, { redirect: 'manual' });
+      assert.equal(again.status, 410, 'a link works only once');
+      assert.match(await again.text(), /Open in browser/);
+
+      const asBrowser = await json(await call(browserCookie, 'GET', '/api/auth/status'));
+      assert.equal(asBrowser.user.username, 'me');
+      assert.equal(asBrowser.session, 'browser');
+      assert.equal((await json(await call(appCookie, 'GET', '/api/desktop/browsers'))).count, 1);
+
+      // A browser can use the library but cannot sign more browsers in.
+      assert.equal((await call(browserCookie, 'POST', '/api/desktop/browser-link')).status, 403);
+      assert.equal((await call(browserCookie, 'GET', '/api/desktop/browsers')).status, 403);
+      assert.equal((await call(browserCookie, 'POST', '/api/desktop/sign-out-browsers')).status, 403);
+      assert.equal((await call(browserCookie, 'POST', '/api/auth/login', { username: 'me', password: 'x' })).status, 403);
+
+      // Edits in one window are counted, so the other window refreshes.
+      const before = (await json(await call(appCookie, 'GET', '/api/sync'))).changes;
+      const made = await call(browserCookie, 'POST', '/api/items', { module: 'bookmarks', title: 'From Firefox', data: { url: 'https://ff.example' } });
+      assert.equal(made.status, 200);
+      assert.equal(Number(made.headers.get('x-changes')), before + 1);
+      assert.equal((await json(await call(appCookie, 'GET', '/api/sync'))).changes, before + 1);
+      const listed = await json(await call(appCookie, 'GET', '/api/items?module=bookmarks'));
+      assert.ok(listed.items.some((i) => i.title === 'From Firefox'));
+      // Syncing and other housekeeping calls don't count as edits.
+      await call(appCookie, 'POST', '/api/sync/run');
+      assert.equal((await json(await call(appCookie, 'GET', '/api/sync'))).changes, before + 1);
+
+      // Restarting the window keeps browsers signed in.
+      const appCookie2 = `${SESSION_COOKIE}=${app.newSessionToken()}`;
+      assert.equal((await call(appCookie, 'GET', '/api/auth/status').then((r) => r.json())).user, null, 'old window session dropped');
+      assert.equal((await json(await call(browserCookie, 'GET', '/api/auth/status'))).session, 'browser');
+
+      // The app's window can't sign out; a browser can sign itself out.
+      assert.equal((await call(appCookie2, 'POST', '/api/auth/logout')).status, 403);
+      const link2 = app.browserLink();
+      const second = (await fetch(link2, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
+      assert.equal((await json(await call(appCookie2, 'GET', '/api/desktop/browsers'))).count, 2);
+      const out = await call(second, 'POST', '/api/auth/logout');
+      assert.equal(out.status, 200);
+      assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+      assert.equal((await json(await call(second, 'GET', '/api/auth/status'))).user, null);
+      assert.equal((await json(await call(appCookie2, 'GET', '/api/desktop/browsers'))).count, 1);
+
+      // The app signs every browser out at once.
+      assert.deepEqual(await json(await call(appCookie2, 'POST', '/api/desktop/sign-out-browsers')), { count: 0 });
+      assert.equal((await json(await call(browserCookie, 'GET', '/api/auth/status'))).user, null);
+      assert.equal((await call(browserCookie, 'GET', '/api/items?module=bookmarks')).status, 401);
+      assert.equal((await json(await call(appCookie2, 'GET', '/api/auth/status'))).session, 'app');
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('a database from version 1.1 keeps its sessions', () => {
+    const dataDir = tmpDir('bh-upgrade-');
+    // Make a database as version 1.1 left it: no session kinds yet.
+    let db = openDb(dataDir);
+    db.exec(`ALTER TABLE sessions DROP COLUMN kind; PRAGMA user_version = 2;`);
+    db.prepare('INSERT INTO users (username, password_hash, display_name, settings, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('me', 'x', 'Me', '{}', nowIso());
+    db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, 1, ?, ?)')
+      .run('old', nowIso(), '2999-01-01T00:00:00.000Z');
+    db.close();
+
+    db = openDb(dataDir);
+    openDbs.push(db);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+    assert.deepEqual({ ...db.prepare('SELECT token_hash, kind FROM sessions').get() }, { token_hash: 'old', kind: 'web' });
   });
 });

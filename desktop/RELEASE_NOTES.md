@@ -5,6 +5,10 @@ Download **Bookmarks-Setup-….exe** and run it. It installs the app for your Wi
 
 The app isn't code-signed, so Windows may show "Windows protected your PC". Click **More info → Run anyway**.
 
+**New in 1.2**
+- **Open in browser**: use your library in Firefox, Chrome or Edge on the same computer, alongside the app. Open the menu under your name → **Open in browser**. After that, `http://127.0.0.1:47231` opens your library in that browser while the app is running, so you can bookmark it or add it to Firefox's Shortcuts.
+- Changes made in the browser show up in the app's window within a few seconds, and the other way round.
+
 **New in 1.1**
 - Bookmark cards show a picture of the site itself, with its title, icon and the date. Tags and descriptions are no longer shown on the cards; the list and details views still show them.
 - Click **Get thumbnails** in the tools panel to give your existing bookmarks a picture of their site. Pictures you uploaded yourself are kept.

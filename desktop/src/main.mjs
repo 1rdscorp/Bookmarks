@@ -9,6 +9,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SESSION_COOKIE } from './server/auth.js';
 import { startDesktopServer } from './server/desktop.js';
 import { isPrivateAddress } from './server/meta.js';
 
@@ -66,9 +67,11 @@ function saveWindowState(w) {
 // ------------------------------------------------------------------ window
 
 async function signIn() {
+  // Versions before 1.2 named the cookie "sid".
+  await session.defaultSession.cookies.remove(server.url, 'sid').catch(() => {});
   await session.defaultSession.cookies.set({
     url: server.url,
-    name: 'sid',
+    name: SESSION_COOKIE,
     value: server.newSessionToken(),
     httpOnly: true,
     sameSite: 'lax',
@@ -145,6 +148,11 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
+        {
+          label: 'Open in browser',
+          accelerator: 'CmdOrCtrl+Shift+B',
+          click: () => shell.openExternal(server.browserLink()),
+        },
         { label: 'Open data folder', click: () => shell.openPath(app.getPath('userData')) },
         { type: 'separator' },
         { role: 'quit' },
@@ -355,6 +363,15 @@ ipcMain.handle('open-sync-folder', (event) => {
   if (folder) shell.openPath(folder);
 });
 
+// Opens a sign-in link (made by POST /api/desktop/browser-link) in the
+// computer's default web browser. Nothing else may be opened this way.
+ipcMain.handle('open-in-browser', async (event, url) => {
+  if (!trusted(event)) return false;
+  if (typeof url !== 'string' || !url.startsWith(`${server.url}/api/desktop/open?token=`)) return false;
+  await shell.openExternal(url);
+  return true;
+});
+
 // --------------------------------------------------------------- self test
 
 /** `Bookmarks.exe --self-test`: start everything, check it works, exit 0 or 1. */
@@ -366,7 +383,7 @@ async function runSelfTest() {
     const call = async (p, method = 'GET', body) => {
       const res = await fetch(`${server.url}${p}`, {
         method,
-        headers: { Cookie: `sid=${token}`, 'X-Requested-With': 'self-test', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Cookie: `${SESSION_COOKIE}=${token}`, 'X-Requested-With': 'self-test', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       const data = await res.json();
@@ -388,6 +405,18 @@ async function runSelfTest() {
     if (after.lastError || after.unsent) throw new Error(`Sync failed: ${after.lastError || `${after.unsent} unsent`}`);
     step('synced to a folder');
     await call('/api/sync/disable', 'POST');
+
+    // "Open in browser": a one-time link signs a browser in to the same library.
+    const { url: link } = await call('/api/desktop/browser-link', 'POST');
+    const opened = await fetch(link, { redirect: 'manual' });
+    const browserCookie = /^[^;]+/.exec(opened.headers.get('set-cookie') || '')?.[0];
+    if (opened.status !== 302 || !browserCookie?.startsWith(`${SESSION_COOKIE}=`)) {
+      throw new Error(`The browser link did not sign in (${opened.status})`);
+    }
+    const asBrowser = await (await fetch(`${server.url}/api/auth/status`, { headers: { Cookie: browserCookie } })).json();
+    if (!asBrowser.user || asBrowser.session !== 'browser') throw new Error('The browser was not signed in');
+    if ((await fetch(link, { redirect: 'manual' })).status !== 410) throw new Error('A browser link worked twice');
+    step('signed a browser in with a link');
 
     await signIn();
     const w = new BrowserWindow({ show: false, webPreferences: webPreferences() });

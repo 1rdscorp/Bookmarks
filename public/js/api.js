@@ -6,6 +6,23 @@ export class ApiError extends Error {
 }
 
 let onUnauthorized = () => {};
+
+// Revisions (the server's X-Changes header) of edits this window made, so the
+// desktop app can tell them from edits made in another window.
+const ownChanges = new Set();
+function noteChange(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0) return;
+  ownChanges.add(n);
+  if (ownChanges.size > 500) ownChanges.delete(ownChanges.values().next().value);
+}
+
+/** True if every revision from `from` to `to` is an edit made in this window. */
+export function isOwnChange(from, to) {
+  if (to - from > 500) return false;
+  for (let n = from; n <= to; n += 1) if (!ownChanges.has(n)) return false;
+  return true;
+}
 export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
@@ -26,6 +43,7 @@ async function request(method, path, body, { raw = false, headers = {} } = {}) {
   } catch {
     throw new ApiError(0, 'Network error — is the server running?');
   }
+  noteChange(res.headers.get('x-changes'));
   let data = null;
   const type = res.headers.get('content-type') || '';
   if (type.includes('application/json')) data = await res.json().catch(() => null);
@@ -54,6 +72,7 @@ export const api = {
       xhr.responseType = 'json';
       if (onProgress) xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
       xhr.onload = () => {
+        noteChange(xhr.getResponseHeader('X-Changes'));
         if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
         else reject(new ApiError(xhr.status, xhr.response?.error || `Upload failed (${xhr.status})`));
       };
