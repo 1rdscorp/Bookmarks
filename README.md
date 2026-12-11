@@ -57,6 +57,16 @@ There is no sign-in: the app opens straight into your library. Your data is kept
 
 **Pictures of sites.** When you save a link, the app opens the page in a hidden window and takes a picture of it for the bookmark's card. The picture shows the page as it looks on a laptop screen. To give older bookmarks a picture too, click **Get thumbnails** in the tools panel; pictures you uploaded yourself are kept. The hidden window keeps no cookies and is not allowed to download, open windows, show pop-ups or play sound. The web version has no browser to take pictures with, so its cards use the image the page itself suggests.
 
+### Use it in Firefox or another browser
+
+The app can also show your library in Firefox, Chrome or Edge on the same computer, for example so that it sits in a browser tab or on Firefox's New Tab page. The browser and the app's window use the same library, and changes made in one show up in the other within a few seconds.
+
+1. In the app, open the menu under your name → **Open in browser** (or **File → Open in browser**, Ctrl+Shift+B).
+2. Click **Open in default browser**. To use a browser that isn't your default, click **Copy sign-in link** and paste the link into that browser's address bar. A link works once, within 10 minutes.
+3. The browser is now signed in. From then on, `http://127.0.0.1:47231` opens your library in that browser, so you can bookmark it or add it to Firefox's Shortcuts: open a new tab, hover over an empty spot in the **Shortcuts** row, click **+** and paste the address as the URL.
+
+The browser can open your library only while the app is running (its window can be minimized). The **Open in browser** window shows how many browsers are signed in and can sign them all out; a browser can also sign itself out from the menu under your name.
+
 ### Use one library on several computers
 
 1. On the first computer, open the menu under your name → **Sync between computers → Choose folder…** and pick a folder in Google Drive, OneDrive or Dropbox, for example `My Drive`. The app creates a **Bookmarks Sync** folder inside it.
@@ -195,3 +205,4 @@ render.yaml        Render Blueprint for one-click deploys
 - Bookmark URLs with script schemes (`javascript:`, `data:`, …) are rejected.
 - The link-preview fetcher refuses loopback, private, link-local and similar addresses. It also limits response size, time and redirects.
 - Sign-in attempts are rate limited per IP address.
+- The Windows app listens on `127.0.0.1` only and answers only to the host names `127.0.0.1` and `localhost`, which blocks DNS rebinding. Its window signs itself in. A browser is signed in only with a one-time link from the app's window, which expires after 10 minutes, and a signed-in browser can't make links of its own. Browsers send cookies for `127.0.0.1` to every port, so other programs on the same computer that run a web server there could see a browser's session cookie; **Open in browser → Sign them out** cancels every browser session.

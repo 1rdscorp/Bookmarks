@@ -749,6 +749,8 @@ kbd { background: #f4f4f4; border: 1px solid #ccc; border-bottom-width: 2px; bor
 .auth-sub { margin: -4px 0 4px; color: #777; }
 .auth-error { margin: 0; color: var(--danger); min-height: 1em; }
 .auth-switch { text-align: center; margin: 16px 0 0; color: #666; }
+.auth-card > .auth-sub { margin: 10px 0; }
+.auth-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
 
 /* ------------------------------------------------------------- responsive */
 
@@ -827,3 +829,9 @@ kbd { background: #f4f4f4; border: 1px solid #ccc; border-bottom-width: 2px; bor
 .sync-join { display: flex; flex-direction: column; gap: 10px; }
 .sync-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px 12px; text-align: left; white-space: normal; line-height: 1.35; }
 .sync-choice span { font-weight: normal; font-size: 12px; opacity: 0.85; }
+.browser-dialog { display: flex; flex-direction: column; gap: 14px; }
+.browser-dialog p { margin: 0; line-height: 1.5; }
+.browser-dialog ol { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: #444; line-height: 1.45; }
+.browser-signed-in { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #f4f7fb; border: 1px solid #dde5ee; border-radius: 6px; }
+.browser-signed-in span { flex: 1; }
+.browser-warning { color: #8a5a00; background: #fff7e0; border: 1px solid #f1dfa6; border-radius: 6px; padding: 8px 10px; font-size: 13px; }

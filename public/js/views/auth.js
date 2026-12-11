@@ -11,6 +11,20 @@ export function renderAuth(status, onDone) {
     h('header.auth-top', h('span.brand-mark', icon('bookmark')), h('span.brand-name', status.appName)),
     h('div.auth-center', card)));
 
+  if (status.desktop) {
+    // The desktop app has no passwords: its window signs in by itself, and
+    // it signs browsers in with a one-time link.
+    card.append(
+      h('h1.auth-title', 'Open from the app'),
+      h('p.auth-sub', `This browser isn't signed in to ${status.appName}.`),
+      h('ol.auth-steps',
+        h('li', `Open the ${status.appName} app on this computer.`),
+        h('li', 'Click your name at the top right and choose ', h('strong', 'Open in browser'), '.'),
+        h('li', 'Click ', h('strong', 'Open in default browser'), ', or copy the link into this browser.')),
+      h('p.auth-sub', 'After that, this address opens your library whenever the app is running.'));
+    return;
+  }
+
   const render = () => {
     clear(card);
     const username = h('input.input', { type: 'text', autocomplete: 'username', required: true, autofocus: true, autocapitalize: 'none', spellcheck: 'false' });

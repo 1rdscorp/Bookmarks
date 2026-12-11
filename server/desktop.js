@@ -18,6 +18,45 @@ import { nowIso } from './util.js';
 /** A fixed port keeps the window's saved view preferences between launches. */
 export const DESKTOP_PORT = 47231;
 
+/** How long a link that signs a web browser in stays usable. */
+export const BROWSER_LINK_MINUTES = 10;
+
+/**
+ * One-time links that sign a web browser (Firefox, Chrome, ...) in to the
+ * desktop app's library. Kept in memory only: a restart forgets them.
+ */
+class BrowserLinks {
+  constructor(minutes = BROWSER_LINK_MINUTES) {
+    this.ttl = minutes * 60_000;
+    this.links = new Map(); // sha256 of the token -> expiry time (ms)
+  }
+
+  static hash(token) {
+    return crypto.createHash('sha256').update(String(token)).digest('hex');
+  }
+
+  prune(now = Date.now()) {
+    for (const [hash, expires] of this.links) if (expires <= now) this.links.delete(hash);
+  }
+
+  create() {
+    this.prune();
+    const token = crypto.randomBytes(32).toString('base64url');
+    this.links.set(BrowserLinks.hash(token), Date.now() + this.ttl);
+    return token;
+  }
+
+  /** True once per link, while it has not expired. */
+  redeem(token) {
+    if (typeof token !== 'string' || !token || token.length > 200) return false;
+    this.prune();
+    const hash = BrowserLinks.hash(token);
+    if (!this.links.has(hash)) return false;
+    this.links.delete(hash);
+    return true;
+  }
+}
+
 function listenOnce(server, port, host) {
   return new Promise((resolve, reject) => {
     const onError = (err) => {
@@ -69,7 +108,8 @@ async function ensureDesktopUser(db, store) {
  * @param {string} opts.dataDir  where the database and files are kept
  * @param {(url: string, opts: {allowPrivate: boolean}) => Promise<Buffer|null>} [opts.screenshot]
  *   takes a JPEG picture of a web page, for bookmark previews
- * @returns {Promise<{url: string, port: number, sync: SyncService, newSessionToken: () => string, close: () => Promise<void>}>}
+ * @returns {Promise<{url: string, port: number, sync: SyncService, newSessionToken: () => string,
+ *   browserLink: () => string, close: () => Promise<void>}>}
  */
 export async function startDesktopServer({
   dataDir, appName = 'Bookmarks', port = DESKTOP_PORT, syncInterval = 3000, deviceName, log = console,
@@ -94,7 +134,17 @@ export async function startDesktopServer({
   // Start recording changes before the first request can make any.
   sync.start();
 
-  const handler = createApp({ db, config, store, sync, screenshot });
+  const links = new BrowserLinks();
+  const desktop = {
+    userId,
+    linkMinutes: BROWSER_LINK_MINUTES,
+    /** The address a browser shortcut should open. */
+    address: () => `http://127.0.0.1:${config.port}`,
+    browserLink: () => `http://127.0.0.1:${config.port}/api/desktop/open?token=${links.create()}`,
+    redeem: (token) => links.redeem(token),
+  };
+
+  const handler = createApp({ db, config, store, sync, screenshot, desktop });
   const server = http.createServer(handler);
   server.requestTimeout = 10 * 60_000;
   const actualPort = await listen(server, port, '127.0.0.1');
@@ -118,11 +168,16 @@ export async function startDesktopServer({
     url: `http://127.0.0.1:${actualPort}`,
     port: actualPort,
     sync,
-    /** Sign the window in: returns a fresh session token (older ones are dropped). */
+    /**
+     * Sign the app's window in: returns a fresh session token. The window's
+     * older sessions are dropped; browsers opened from the app stay signed in.
+     */
     newSessionToken() {
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-      return createSession(db, userId, config.sessionDays).token;
+      db.prepare(`DELETE FROM sessions WHERE user_id = ? AND kind = 'app'`).run(userId);
+      return createSession(db, userId, config.sessionDays, 'app').token;
     },
+    /** A one-time link that signs a web browser in (see routes/desktop.js). */
+    browserLink: () => desktop.browserLink(),
     /** Send the last changes, stop the server and close the database (safe to call twice). */
     close() {
       closing ??= (async () => {

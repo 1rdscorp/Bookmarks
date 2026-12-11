@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('bookmarksDesktop', {
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   /** Open the shared sync folder in File Explorer. */
   openFolder: () => ipcRenderer.invoke('open-sync-folder'),
+  /** Open a sign-in link from POST /api/desktop/browser-link in the default browser. */
+  openInBrowser: (url) => ipcRenderer.invoke('open-in-browser', url),
 });

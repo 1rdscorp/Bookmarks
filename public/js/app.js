@@ -1,4 +1,4 @@
-import { api, fileUrl, setUnauthorizedHandler } from './api.js';
+import { api, fileUrl, isOwnChange, setUnauthorizedHandler } from './api.js';
 import {
   $, clear, closeMenu, closeTopModal, confirmDialog, h, hasOpenModal, iconButton, initials, promptDialog, showMenu, toast,
 } from './dom.js';
@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { FOLDER_COLORS, app } from './state.js';
 import { renderAuth } from './views/auth.js';
 import { bookmarksModule } from './views/bookmarks.js';
+import { browserDialog } from './views/browser.js';
 import { contactsModule } from './views/contacts.js';
 import * as dialogs from './views/dialogs.js';
 import { docsModule } from './views/docs.js';
@@ -273,6 +274,9 @@ function renderHeader() {
     onclick: (e) => {
       e.stopPropagation();
       const desktop = S.status.desktop;
+      // In the desktop app: its own window, or a browser opened from it.
+      const appWindow = desktop && S.status.session === 'app';
+      const inBrowser = desktop && S.status.session === 'browser';
       showMenu(accountBtn, [
         desktop ? { header: S.user.displayName } : { header: `Signed in as ${S.user.username}` },
         { label: 'Settings', icon: 'settings', onClick: () => dialogs.settingsDialog() },
@@ -282,6 +286,8 @@ function renderHeader() {
         { label: 'Import', icon: 'import', onClick: () => dialogs.importDialog() },
         { label: 'Export', icon: 'export', onClick: () => dialogs.exportDialog() },
         { label: 'Help', icon: 'help', onClick: () => dialogs.helpDialog() },
+        ...(appWindow ? ['divider', { label: 'Open in browser', icon: 'external', onClick: () => browserDialog() }] : []),
+        ...(inBrowser ? ['divider', { label: 'Sign out of this browser', icon: 'logout', onClick: signOut }] : []),
         ...(desktop ? [] : ['divider', { label: 'Sign out', icon: 'logout', onClick: signOut }]),
       ]);
     },
@@ -1142,6 +1148,7 @@ function start() {
  */
 function watchSync() {
   let seen = null;
+  let seenChanges = null;
   let stale = false;
   const busy = () => {
     const el = document.activeElement;
@@ -1157,6 +1164,13 @@ function watchSync() {
     if (ui.syncLine) ui.syncLine.textContent = syncSummary(S.sync);
     if (seen !== null && S.sync.revision !== seen) stale = true;
     seen = S.sync.revision;
+    // Edits made in another window on this computer (the app's own window or
+    // a browser opened from it). This window's own edits don't count.
+    const changes = S.sync.changes ?? 0;
+    if (seenChanges !== null && changes !== seenChanges) {
+      if (changes < seenChanges || !isOwnChange(seenChanges + 1, changes)) stale = true;
+    }
+    seenChanges = changes;
     if (stale && !busy()) {
       stale = false;
       await app.reload();

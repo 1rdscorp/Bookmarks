@@ -1,14 +1,16 @@
 import { HttpError, readJson } from '../util.js';
 
 /** Sync settings for the desktop app (see server/sync.js). */
-export function registerSyncRoutes(router, { sync }) {
+export function registerSyncRoutes(router, { sync, changes }) {
   const owner = (ctx) => {
     if (ctx.user.id !== sync.userId) throw new HttpError(403, 'Sync belongs to another account');
   };
 
   router.get('/api/sync', (ctx) => {
     owner(ctx);
-    return sync.status();
+    // `changes` counts edits made on this computer (in any window), `revision`
+    // changes that arrived from other computers.
+    return { ...sync.status(), changes: changes.revision };
   });
 
   router.post('/api/sync/inspect', async (ctx) => {

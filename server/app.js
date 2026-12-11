@@ -5,6 +5,7 @@ import { userFromRequest } from './auth.js';
 import { Router } from './router.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDataRoutes } from './routes/data.js';
+import { registerDesktopRoutes } from './routes/desktop.js';
 import { registerFileRoutes } from './routes/files.js';
 import { registerIoRoutes } from './routes/io.js';
 import { registerPublicRoutes } from './routes/public.js';
@@ -88,9 +89,19 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-export function createApp({ db, config, store = new Store(db, config), sync = null, screenshot = null }) {
+/**
+ * Requests that change nothing another open window shows (see `changes` below).
+ */
+const QUIET_CHANGES = /^\/api\/(auth|sync|desktop)\/|^\/api\/(meta|files)$|^\/api\/items\/[^/]+\/visit$/;
+
+export function createApp({
+  db, config, store = new Store(db, config), sync = null, screenshot = null, desktop = null,
+}) {
   const router = new Router();
-  const deps = { db, config, store, sync, screenshot };
+  // Counts saved changes, so that other windows on the same library (the
+  // desktop app and a browser opened from it) know when to refresh.
+  const changes = { revision: 0 };
+  const deps = { db, config, store, sync, screenshot, desktop, changes };
   registerAuthRoutes(router, deps);
   registerDataRoutes(router, deps);
   registerFileRoutes(router, deps);
@@ -98,6 +109,7 @@ export function createApp({ db, config, store = new Store(db, config), sync = nu
   // The desktop app is personal: no public page there, but syncing between computers.
   if (!config.desktop) registerPublicRoutes(router, deps);
   if (sync) registerSyncRoutes(router, deps);
+  if (desktop) registerDesktopRoutes(router, deps);
 
   async function handleApi(req, res, url) {
     const match = router.match(req.method, url.pathname);
@@ -113,6 +125,11 @@ export function createApp({ db, config, store = new Store(db, config), sync = nu
     if (route.opts.auth !== false && !user) throw new HttpError(401, 'Please sign in');
     const ctx = { req, res, params, query: url.searchParams, user };
     const result = await route.handler(ctx);
+    if (!['GET', 'HEAD'].includes(req.method) && !QUIET_CHANGES.test(url.pathname)) {
+      changes.revision += 1;
+      // Tells the window that made the change which revision is its own.
+      if (!res.headersSent) res.setHeader('X-Changes', String(changes.revision));
+    }
     if (result !== undefined && !res.headersSent) sendJson(res, 200, result);
   }
 
