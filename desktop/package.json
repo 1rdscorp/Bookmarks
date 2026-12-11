@@ -1,0 +1,50 @@
+{
+  "name": "bookmarks-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bookmarks, contacts, notes and documents on your desktop, synced between computers.",
+  "author": "Bookmarks",
+  "license": "MIT",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "start": "npm run stage && electron build/app",
+    "dist": "npm run stage && electron-builder --win --x64 --publish never",
+    "dist:dir": "npm run stage && electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.bookmarkshub.desktop",
+    "productName": "Bookmarks",
+    "directories": {
+      "app": "build/app",
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "asar": true,
+    "win": {
+      "icon": "resources/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Bookmarks",
+      "artifactName": "Bookmarks-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Bookmarks-Portable-${version}.exe"
+    },
+    "linux": {
+      "icon": "resources/icon.png",
+      "target": "dir"
+    }
+  }
+}

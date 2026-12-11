@@ -210,13 +210,15 @@ export function settingsDialog() {
     size: 'md',
     content: h('div.settings',
       h('h3.settings-h', 'Profile'),
-      h('div.form', avatarBox, field('Display name', displayName), h('p.field-hint', `Username: ${user.username}`)),
+      h('div.form', avatarBox, field('Display name', displayName), S.status.desktop ? null : h('p.field-hint', `Username: ${user.username}`)),
       h('h3.settings-h', 'Preferences'),
       h('div.form',
         h('label.check', newTab, 'Open bookmarks in a new tab'),
         h('label.check', confirmDel, 'Ask before moving several items to the trash')),
-      h('h3.settings-h', 'Security'),
-      pwForm,
+      ...(S.status.desktop
+        ? [h('h3.settings-h', 'Sync between computers'),
+          h('div', h('button.btn', { type: 'button', onclick: () => import('./sync.js').then((x) => x.syncDialog()) }, icon('cloud'), 'Sync settings…'))]
+        : [h('h3.settings-h', 'Security'), pwForm]),
       h('h3.settings-h', 'Storage'),
       h('div.stats-grid', app.order.map((id) => h('div.stat-box',
         h('strong', String(stats[id]?.items || 0)),

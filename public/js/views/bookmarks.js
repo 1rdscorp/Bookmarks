@@ -321,7 +321,8 @@ export const bookmarksModule = {
   quickAdd,
   tools: () => [
     h('button.tool-link', { type: 'button', onclick: getThumbnails }, icon('image'), h('span', 'Get thumbnails')),
-    h('button.tool-link', { type: 'button', onclick: () => import('./dialogs.js').then((d) => d.publicDialog()) }, icon('globe'), h('span', 'Public settings')),
+    app.state.status.desktop ? null
+      : h('button.tool-link', { type: 'button', onclick: () => import('./dialogs.js').then((d) => d.publicDialog()) }, icon('globe'), h('span', 'Public settings')),
   ],
   menu: (item) => [
     { label: 'Open link', icon: 'external', onClick: () => bookmarksModule.open(item) },

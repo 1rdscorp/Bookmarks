@@ -3,3 +3,5 @@ data
 test
 .git
 *.log
+desktop
+.github

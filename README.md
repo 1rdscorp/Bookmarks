@@ -43,6 +43,46 @@ docker compose up -d
 
 Data is stored in `./data` next to `docker-compose.yml`.
 
+## Windows desktop app
+
+The same app also runs as a Windows program. It keeps everything on your computer and can share one library between several computers through Google Drive, OneDrive, Dropbox or a network drive.
+
+### Install
+
+Download it from the [Releases page](https://github.com/1rdscorp/Bookmarks/releases):
+
+- **Bookmarks-Setup-….exe** installs it for your Windows account (no administrator rights needed) with Start menu and desktop shortcuts.
+- **Bookmarks-Portable-….exe** runs without installing.
+
+The app isn't code-signed, so Windows may say "Windows protected your PC". Click **More info → Run anyway**.
+
+There is no sign-in: the app opens straight into your library. Your data is kept in `%APPDATA%\Bookmarks`, which **File → Open data folder** opens. Press **Alt** to show the menu bar.
+
+### Use one library on several computers
+
+1. On the first computer, open the menu under your name → **Sync between computers → Choose folder…** and pick a folder in Google Drive, OneDrive or Dropbox, for example `My Drive`. The app creates a **Bookmarks Sync** folder inside it.
+2. On each other computer, install the app, choose the **same** folder, then choose **Use the shared library**. Choose **Combine** instead if that computer already has bookmarks you want to keep.
+
+How it works:
+- **Everyone can use the app at the same time.** A database file can't safely be shared through a sync folder, so each computer keeps its own copy. The computers swap their changes as small files, and each computer only ever writes its own files. Changes usually arrive within seconds of the sync app copying them.
+- **Offline works.** Changes wait in the folder and are picked up when the other computer next runs.
+- **Conflicts:** if two computers change different things at once (one renames a bookmark, the other moves it), both changes are kept. If both change the same thing, the later change wins. Deleting wins over editing.
+- **What is shared:** folders, bookmarks, contacts, notes, documents, tags and the trash. Uploaded documents and pictures are copied into the folder too, so it needs room for them. View settings and your profile picture stay on each computer.
+- **Keep the folder on each computer.** Changes arrive fastest when the cloud app keeps the **Bookmarks Sync** folder on the computer, not only online: in Google Drive choose **Mirror files** or make the folder **Available offline**, and in OneDrive right-click it → **Always keep on this device**.
+- Don't edit or delete files inside **Bookmarks Sync**. Turning sync off leaves your library and the shared folder as they are.
+
+### Build it yourself
+
+```bash
+cd desktop
+npm install
+npm start
+```
+
+`npm start` runs the app from source. On Windows, `npm run dist` builds the installer and the portable app in `desktop/dist`. On Linux or macOS the installer step needs Wine.
+
+GitHub Actions builds and tests the Windows app on every pull request, and publishes it as a release when `main` changes (see `.github/workflows/windows-app.yml`).
+
 ## Put it online
 
 The app needs a host that keeps it running and gives it a **persistent disk** for its data. Static and serverless hosts such as GitHub Pages, Netlify and Vercel won't work.
@@ -135,12 +175,15 @@ server/            Node.js HTTP server (no dependencies)
   app.js           request handling, static files, security headers
   store.js         folders, items and files on top of SQLite
   meta.js          link preview fetcher (blocks private addresses)
-  routes/          auth, data, files, import/export, public page
+  sync.js          syncing between computers through a shared folder
+  desktop.js       private server for the desktop app (one local user)
+  routes/          auth, data, files, import/export, public page, sync
 public/            the web app (vanilla JS, no build step)
   js/app.js        layout, routing, sidebar, toolbar, drag & drop
   js/views/        bookmarks, contacts, notes, docs, dialogs
   css/app.css
-test/              API tests (node:test)
+test/              API and sync tests (node:test)
+desktop/           Windows app (Electron): window, folder picker, installer
 docker/            container entrypoint (fixes /data ownership, drops root)
 render.yaml        Render Blueprint for one-click deploys
 ```
