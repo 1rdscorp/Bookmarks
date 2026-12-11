@@ -12,12 +12,15 @@ import { nowIso } from '../server/util.js';
 
 const quiet = { warn() {}, error() {}, log() {} };
 const temps = [];
+const openDbs = [];
 const tmpDir = (prefix) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   temps.push(dir);
   return dir;
 };
 after(() => {
+  // Windows cannot delete a database file that is still open.
+  for (const db of openDbs) if (db.isOpen) db.close();
   for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -35,6 +38,7 @@ function testClock() {
 function computer(name, now, opts = {}) {
   const dataDir = tmpDir(`bh-${name}-`);
   const db = openDb(dataDir);
+  openDbs.push(db);
   const store = new Store(db, loadConfig({ dataDir }));
   db.prepare('INSERT INTO users (username, password_hash, display_name, settings, created_at) VALUES (?, ?, ?, ?, ?)')
     .run('me', 'x', name, '{}', nowIso());
