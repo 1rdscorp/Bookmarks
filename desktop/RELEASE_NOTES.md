@@ -8,3 +8,5 @@ The app isn't code-signed, so Windows may show "Windows protected your PC". Clic
 
 **Sync between computers**
 On each computer, open the menu under your name → **Sync between computers → Choose folder…**, and pick the same folder in Google Drive, OneDrive or Dropbox. On the second computer choose **Use the shared library**.
+
+Tip: changes arrive fastest when the **Bookmarks Sync** folder is kept on each computer, not only online. In Google Drive make it **Available offline**; in OneDrive right-click it → **Always keep on this device**.

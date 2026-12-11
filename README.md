@@ -68,6 +68,7 @@ How it works:
 - **Offline works.** Changes wait in the folder and are picked up when the other computer next runs.
 - **Conflicts:** if two computers change different things at once (one renames a bookmark, the other moves it), both changes are kept. If both change the same thing, the later change wins. Deleting wins over editing.
 - **What is shared:** folders, bookmarks, contacts, notes, documents, tags and the trash. Uploaded documents and pictures are copied into the folder too, so it needs room for them. View settings and your profile picture stay on each computer.
+- **Keep the folder on each computer.** Changes arrive fastest when the cloud app keeps the **Bookmarks Sync** folder on the computer, not only online: in Google Drive choose **Mirror files** or make the folder **Available offline**, and in OneDrive right-click it → **Always keep on this device**.
 - Don't edit or delete files inside **Bookmarks Sync**. Turning sync off leaves your library and the shared folder as they are.
 
 ### Build it yourself
