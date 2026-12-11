@@ -30,7 +30,7 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      - name: Build the installer and the portable app
+      - name: Build the installer
         working-directory: desktop
         run: npm run dist
         env:
@@ -55,9 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Bookmarks-Windows
-          path: |
-            desktop/dist/Bookmarks-Setup-*.exe
-            desktop/dist/Bookmarks-Portable-*.exe
+          path: desktop/dist/Bookmarks-Setup-*.exe
           if-no-files-found: error
 
       - name: Publish the release
@@ -67,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./desktop/package.json').version")
-          files="desktop/dist/Bookmarks-Setup-$version.exe desktop/dist/Bookmarks-Portable-$version.exe"
+          files="desktop/dist/Bookmarks-Setup-$version.exe"
           if gh release view "v$version" >/dev/null 2>&1; then
             gh release upload "v$version" $files --clobber
           else

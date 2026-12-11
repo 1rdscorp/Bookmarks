@@ -16,11 +16,11 @@ const PNG = Buffer.from(
   'base64',
 );
 
-function startApp(overrides = {}) {
+function startApp({ screenshot = null, ...overrides } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookmarks-test-'));
   const config = loadConfig({ dataDir, ...overrides });
   const db = openDb(dataDir);
-  const app = createApp({ db, config });
+  const app = createApp({ db, config, screenshot });
   const server = http.createServer(app);
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
@@ -339,6 +339,67 @@ describe('API', () => {
     res = await client(strict.base).post('/api/auth/register', { username: 'dave', password: 'davepassword' });
     assert.equal(res.status, 403);
     await strict.close();
+  });
+
+  test('where the app can take pictures of sites, previews use them', async () => {
+    assert.equal((await a.get('/api/auth/status')).data.screenshots, false);
+    const JPEG = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
+    const calls = [];
+    let broken = false;
+    const desk = await startApp({
+      allowPrivateFetch: true,
+      screenshot: async (url, opts) => {
+        calls.push({ url, opts });
+        if (broken) throw new Error('could not load');
+        return JPEG;
+      },
+    });
+    try {
+      const c = client(desk.base);
+      await c.post('/api/auth/register', { username: 'erin', password: 'erinpassword' });
+      assert.equal((await c.get('/api/auth/status')).data.screenshots, true);
+
+      // The page itself is pictured, where the redirect led, instead of its og:image.
+      let res = await c.post('/api/meta', { url: `${siteUrl}/redirect` });
+      assert.equal(res.data.thumbShot, true);
+      assert.deepEqual(calls.at(-1), { url: `${siteUrl}/`, opts: { allowPrivate: true } });
+      let file = await c.get(`/api/files/${res.data.thumbFile}`);
+      assert.equal(file.headers.get('content-type'), 'image/jpeg');
+      assert.deepEqual(file.data, JPEG);
+      assert.ok(res.data.iconFile);
+
+      // A link to an image or a file is not a page to picture.
+      const before = calls.length;
+      res = await c.post('/api/meta', { url: `${siteUrl}/og.png` });
+      assert.equal(calls.length, before);
+      assert.equal(res.data.thumbShot, false);
+
+      // When the picture fails, the page's own image is used.
+      broken = true;
+      res = await c.post('/api/meta', { url: siteUrl });
+      assert.equal(res.data.thumbShot, false);
+      assert.deepEqual((await c.get(`/api/files/${res.data.thumbFile}`)).data, PNG);
+      broken = false;
+
+      // "Get thumbnails" swaps a page's image for a picture of the site...
+      const { item } = (await c.post('/api/items', { module: 'bookmarks', title: 'Site', data: { url: siteUrl, thumbFile: res.data.thumbFile } })).data;
+      res = await c.post(`/api/items/${item.id}/refresh-meta`, { keepUploaded: true });
+      assert.equal(res.data.item.data.thumbShot, true);
+      // ...but keeps a picture the user uploaded,
+      const mine = (await c.post('/api/files?filename=mine.png', PNG, { raw: true, headers: { 'Content-Type': 'image/png' } })).data.file;
+      await c.patch(`/api/items/${item.id}`, { data: { thumbFile: mine.id, thumbShot: false } });
+      const count = calls.length;
+      res = await c.post(`/api/items/${item.id}/refresh-meta`, { keepUploaded: true });
+      assert.equal(res.data.item.data.thumbFile, mine.id);
+      assert.equal(res.data.item.data.thumbShot, false);
+      assert.equal(calls.length, count);
+      // which "Refresh preview" on that bookmark does replace.
+      res = await c.post(`/api/items/${item.id}/refresh-meta`, {});
+      assert.equal(res.data.item.data.thumbShot, true);
+      assert.notEqual(res.data.item.data.thumbFile, mine.id);
+    } finally {
+      await desk.close();
+    }
   });
 
   test('import and export bookmarks, contacts and backups', async () => {

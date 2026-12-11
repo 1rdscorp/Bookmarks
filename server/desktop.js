@@ -67,10 +67,13 @@ async function ensureDesktopUser(db, store) {
 /**
  * @param {object} opts
  * @param {string} opts.dataDir  where the database and files are kept
+ * @param {(url: string, opts: {allowPrivate: boolean}) => Promise<Buffer|null>} [opts.screenshot]
+ *   takes a JPEG picture of a web page, for bookmark previews
  * @returns {Promise<{url: string, port: number, sync: SyncService, newSessionToken: () => string, close: () => Promise<void>}>}
  */
 export async function startDesktopServer({
   dataDir, appName = 'Bookmarks', port = DESKTOP_PORT, syncInterval = 3000, deviceName, log = console,
+  screenshot = null,
 }) {
   const config = loadConfig({
     dataDir,
@@ -82,7 +85,6 @@ export async function startDesktopServer({
     trustProxy: 0,
     cookieSecure: 'false',
     sessionDays: 3650,
-    allowPrivateFetch: false,
     allowedHosts: [],
   });
   const db = openDb(config.dataDir);
@@ -92,7 +94,7 @@ export async function startDesktopServer({
   // Start recording changes before the first request can make any.
   sync.start();
 
-  const handler = createApp({ db, config, store, sync });
+  const handler = createApp({ db, config, store, sync, screenshot });
   const server = http.createServer(handler);
   server.requestTimeout = 10 * 60_000;
   const actualPort = await listen(server, port, '127.0.0.1');

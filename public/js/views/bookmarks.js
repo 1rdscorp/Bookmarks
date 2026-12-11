@@ -42,19 +42,19 @@ function thumb(item) {
   return img;
 }
 
+// A card is the picture of the site, its title, its icon and the date it was
+// saved. Description, tags and visits are in the list and details views.
 function card(item) {
   const d = item.data;
+  const hover = [d.url, d.description].filter(Boolean).join('\n');
   return h('div.card.card-bookmark',
-    h('a.card-thumb', { ...linkAttrs(item), tabindex: '-1', 'aria-hidden': 'true' }, thumb(item)),
+    h(d.thumbFile && d.thumbShot ? 'a.card-thumb.thumb-shot' : 'a.card-thumb', { ...linkAttrs(item), tabindex: '-1', 'aria-hidden': 'true' }, thumb(item)),
     h('div.card-body',
-      h('a.card-title', { ...linkAttrs(item), title: d.url }, item.title || domainOf(d.url)),
-      d.description ? h('div.card-desc', d.description) : null,
-      tagChips(item.tags)),
+      h('a.card-title', { ...linkAttrs(item), title: hover }, item.title || domainOf(d.url))),
     h('div.card-foot',
       icon('grip', 'grip'),
       favicon(item),
-      h('span.card-date', formatDate(item.createdAt)),
-      d.visits ? h('span.card-visits', { title: `Opened ${d.visits} time(s)` }, icon('eye'), String(d.visits)) : null));
+      h('span.card-date', formatDate(item.createdAt))));
 }
 
 function row(item) {
@@ -91,6 +91,7 @@ function edit(item, defaults = {}) {
   const isNew = !item;
   const d = item ? { ...item.data } : { url: defaults.url || '' };
   let thumbFile = d.thumbFile || null;
+  let thumbShot = Boolean(d.thumbShot);
   let iconFile = d.iconFile || null;
 
   const urlInput = h('input.input', { type: 'url', value: d.url || '', placeholder: 'https://example.com', required: true, autofocus: true });
@@ -122,7 +123,10 @@ function edit(item, defaults = {}) {
       urlInput.value = meta.url;
       if (meta.title && (overwrite || !titleInput.value)) titleInput.value = meta.title;
       if (meta.description && (overwrite || !descInput.value)) descInput.value = meta.description;
-      if (meta.thumbFile) thumbFile = meta.thumbFile;
+      if (meta.thumbFile) {
+        thumbFile = meta.thumbFile;
+        thumbShot = Boolean(meta.thumbShot);
+      }
       if (meta.iconFile) iconFile = meta.iconFile;
       renderPreview();
       if (!meta.thumbFile && !meta.iconFile && !meta.title) toast('The page did not provide any preview information');
@@ -146,6 +150,7 @@ function edit(item, defaults = {}) {
           description: descInput.value,
           notes: notesInput.value,
           thumbFile: thumbFile || null,
+          thumbShot: Boolean(thumbFile && thumbShot),
           iconFile: iconFile || null,
         },
       };
@@ -181,6 +186,7 @@ function edit(item, defaults = {}) {
             try {
               const res = await api.upload('/api/files', file);
               thumbFile = res.file.id;
+              thumbShot = false;
               renderPreview();
             } catch (err) {
               app.notifyError(err);
@@ -188,7 +194,7 @@ function edit(item, defaults = {}) {
           },
         }, icon('upload'), 'Upload image'),
         h('button.btn.btn-sm', { type: 'button', onclick: () => doFetch(false) }, icon('refresh'), 'From page'),
-        h('button.btn.btn-sm', { type: 'button', onclick: () => { thumbFile = null; renderPreview(); } }, icon('x'), 'Remove')))),
+        h('button.btn.btn-sm', { type: 'button', onclick: () => { thumbFile = null; thumbShot = false; renderPreview(); } }, icon('x'), 'Remove')))),
   field('Notes', notesInput),
   hiddenSubmit());
 
@@ -233,6 +239,7 @@ async function quickAdd(url, { folderId = defaultFolder() } = {}) {
         url: finalUrl,
         description: meta?.description || '',
         thumbFile: meta?.thumbFile || null,
+        thumbShot: Boolean(meta?.thumbShot),
         iconFile: meta?.iconFile || null,
       },
     });
@@ -271,9 +278,13 @@ function quickBox() {
 // ------------------------------------------------------------------- tools
 
 async function getThumbnails() {
-  const targets = app.state.items.filter((i) => !i.deletedAt && /^https?:/i.test(i.data.url || '') && (!i.data.thumbFile || !i.data.iconFile));
+  // Where the app can take pictures of sites, a page's own image is replaced
+  // too; an image you uploaded yourself is kept.
+  const shots = app.state.status.screenshots;
+  const wanted = (d) => !d.thumbFile || !d.iconFile || (shots && !d.thumbShot);
+  const targets = app.state.items.filter((i) => !i.deletedAt && /^https?:/i.test(i.data.url || '') && wanted(i.data));
   if (!targets.length) {
-    toast('Every bookmark in this view already has a preview');
+    toast(shots ? 'Every bookmark in this view already has a picture of its site' : 'Every bookmark in this view already has a preview');
     return;
   }
   const t = toast(`Fetching previews 0/${targets.length}…`, { timeout: 0 });
@@ -284,7 +295,7 @@ async function getThumbnails() {
     while (queue.length) {
       const item = queue.shift();
       try {
-        const res = await api.post(`/api/items/${item.id}/refresh-meta`, {});
+        const res = await api.post(`/api/items/${item.id}/refresh-meta`, { keepUploaded: true });
         if (res.found.thumb || res.found.icon) found += 1;
       } catch {
         /* skip pages that cannot be loaded */

@@ -25,12 +25,11 @@ function thumb(item) {
 function card(item) {
   const href = safeHref(item.data.url);
   const link = { href, target: '_blank', rel: 'noopener noreferrer' };
+  const hover = [item.data.url, item.data.description].filter(Boolean).join('\n');
   return h('div.card.card-bookmark',
     h('a.card-thumb', { ...link, tabindex: '-1' }, thumb(item)),
     h('div.card-body',
-      h('a.card-title', link, item.title || domainOf(item.data.url)),
-      item.data.description ? h('div.card-desc', item.data.description) : null,
-      item.tags.length ? h('div.card-tags', item.tags.map((t) => h('span.chip.chip-sm', t))) : null),
+      h('a.card-title', { ...link, title: hover }, item.title || domainOf(item.data.url))),
     h('div.card-foot', favicon(item), h('span.card-date', formatDate(item.createdAt))));
 }
 

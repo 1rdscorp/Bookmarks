@@ -365,6 +365,19 @@ a.chip:hover { background: #dfe8f3; color: var(--blue-text); }
 .card-foot .card-date:last-child { margin-left: auto; }
 .card-foot .card-meta + .card-date { margin-left: auto; }
 
+/* Bookmark cards: a picture of the site, its title, then its icon and the date */
+.card-bookmark .card-thumb { border-bottom: 1px solid #f0f0f0; }
+.card-bookmark .card-thumb.thumb-shot img { object-position: top center; }
+.card-bookmark .card-body { padding: 14px 16px 2px; }
+.card-bookmark .card-title {
+  display: block; font-size: 17px; line-height: 1.35; color: #444;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.card-bookmark .card-foot { gap: 8px; padding: 8px 16px 14px; font-size: 13px; color: #8a8a8a; }
+.card-bookmark .card-foot .favicon { width: 20px; height: 20px; }
+.card-bookmark .card-foot .card-date { margin-left: 0; }
+.card-bookmark .grip { width: 16px; height: 16px; color: #d6d6d6; }
+
 /* Bookmark placeholder thumbnail */
 .thumb-ph { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 .ph-icon { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #fff; padding: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); color: #888; }

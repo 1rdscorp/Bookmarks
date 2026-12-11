@@ -2,13 +2,15 @@
 // It runs the same server as the web version, privately on 127.0.0.1, and
 // shows it in a window that is signed in automatically.
 import {
-  BrowserWindow, Menu, app, dialog, ipcMain, session, shell,
+  BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, screen, session, shell,
 } from 'electron';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startDesktopServer } from './server/desktop.js';
+import { isPrivateAddress } from './server/meta.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APP_NAME = 'Bookmarks';
@@ -178,6 +180,161 @@ function buildMenu() {
   ]));
 }
 
+// ------------------------------------------------ pictures of web pages
+
+// Bookmark cards show a picture of the site. It is taken in a hidden window
+// with its own session, which keeps no cookies or storage and may not ask
+// for permissions, download, open windows, show dialogs or play sound.
+const PREVIEW_PARTITION = 'bookmark-previews'; // no "persist:" prefix: memory only
+// Pages are laid out as on a 1280 x 960 screen (4:3, like the cards), in a
+// window of at most 640 x 480 zoomed to fit. A hidden window may not be
+// larger than the screen, so a full-size one would be cut short on small
+// laptops; this way it fits on any screen.
+const PREVIEW_LAYOUT_WIDTH = 1280;
+const PREVIEW_WIDTH = 640; // stored size: sharp on high-DPI screens, 20-80 KB
+
+function previewWindowSize() {
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  const width = Math.max(320, Math.min(PREVIEW_WIDTH, Math.floor(area.width * 0.9), Math.floor(((area.height * 0.9) * 4) / 3)));
+  return { width, height: Math.round((width * 3) / 4) };
+}
+const PREVIEW_PARALLEL = 2;
+// Cookie notices would cover most pictures. Best effort, for the common ones.
+const HIDE_NOTICES_CSS = `
+#onetrust-consent-sdk, #onetrust-banner-sdk, #CybotCookiebotDialog, #CybotCookiebotDialogBodyUnderlay,
+#usercentrics-root, #usercentrics-cmp-ui, #cookie-law-info-bar, .cky-consent-container, .cky-overlay,
+.cc-window, .cc-banner, .cc-grower, #cookie-notice, #cookieConsent, #cookie-banner, .cookie-banner,
+.cookie-consent, .qc-cmp2-container, .fc-consent-root, #didomi-host, #truste-consent-track,
+.truste_overlay, .truste_box_overlay, [id^="sp_message_container"], .osano-cm-window,
+#hs-eu-cookie-confirmation, #cmplz-cookiebanner-container, .cmplz-cookiebanner,
+#moove_gdpr_cookie_info_bar, #gdpr-cookie-message, #iubenda-cs-banner, .termly-styles-root,
+#termly-code-snippet-support, #ccc, #cookiescript_injected, #axeptio_overlay
+{ display: none !important; }`;
+
+let previewSession = null;
+let previewAllowPrivate = false;
+let creatingPreview = false;
+let previewsRunning = 0;
+const previewQueue = [];
+
+/** Chromium's own user agent, without this app's and Electron's names, so sites send their normal page. */
+const browserUserAgent = () => app.userAgentFallback
+  .replace(/\s(?!(?:AppleWebKit|Chrome|Safari|Mobile)\/)[A-Za-z][\w.-]*\/\S+/g, '');
+
+function previewMayLoad(raw) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'data:' || url.protocol === 'blob:') return true;
+  if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return false;
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const local = host === 'localhost' || host.endsWith('.localhost') || (net.isIP(host) !== 0 && isPrivateAddress(host));
+  if (!local) return true;
+  // Never this app's own server; the local network only when the settings allow it.
+  if (server && (url.port || (url.protocol === 'https:' ? '443' : '80')) === String(server.port)) return false;
+  return previewAllowPrivate;
+}
+
+function getPreviewSession() {
+  if (previewSession) return previewSession;
+  const ses = session.fromPartition(PREVIEW_PARTITION);
+  ses.setUserAgent(browserUserAgent());
+  ses.setPermissionRequestHandler((contents, permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.on('will-download', (event) => event.preventDefault());
+  ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !previewMayLoad(details.url) }));
+  previewSession = ses;
+  return ses;
+}
+
+const sleep = (ms) => new Promise((resolve) => {
+  setTimeout(resolve, ms);
+});
+
+/** Load a page in a hidden window and return a JPEG of its top, or null. */
+async function capturePage(url, { timeout = 15000, settle = 1200 } = {}) {
+  getPreviewSession();
+  const size = previewWindowSize();
+  creatingPreview = true;
+  let w;
+  try {
+    w = new BrowserWindow({
+      ...size,
+      useContentSize: true,
+      show: false,
+      skipTaskbar: true,
+      focusable: false,
+      webPreferences: {
+        partition: PREVIEW_PARTITION,
+        zoomFactor: size.width / PREVIEW_LAYOUT_WIDTH,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+        backgroundThrottling: false,
+        disableDialogs: true,
+        autoplayPolicy: 'user-gesture-required',
+      },
+    });
+  } finally {
+    creatingPreview = false;
+  }
+  const contents = w.webContents;
+  try {
+    contents.setAudioMuted(true);
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    let status = 0;
+    contents.on('did-navigate', (event, navUrl, code) => {
+      status = code;
+    });
+    contents.on('dom-ready', () => {
+      contents.insertCSS(HIDE_NOTICES_CSS).catch(() => {});
+    });
+    const loaded = contents.loadURL(url).then(() => 'loaded', () => 'failed');
+    const outcome = await Promise.race([loaded, sleep(timeout).then(() => 'slow')]);
+    // A page that replaced itself (a script redirect) or is slow to finish
+    // can still be photographed, as long as something arrived.
+    if (!status || status >= 400) return null;
+    await sleep(outcome === 'loaded' ? settle : settle + 1500);
+    // Capturing fails until the page has drawn at least once; try a few times.
+    let image = null;
+    for (let attempt = 0; attempt < 3 && !w.isDestroyed(); attempt += 1) {
+      if (attempt) await sleep(500);
+      try {
+        image = await contents.capturePage(undefined, { stayHidden: true });
+        if (!image.isEmpty()) break;
+      } catch {
+        image = null;
+      }
+    }
+    if (!image || image.isEmpty()) return null;
+    return image.resize({ width: PREVIEW_WIDTH, quality: 'good' }).toJPEG(80);
+  } finally {
+    if (!w.isDestroyed()) w.destroy();
+  }
+}
+
+/** Used by the server for bookmark previews. A couple of pictures at a time. */
+async function screenshot(url, { allowPrivate = false } = {}) {
+  if (!/^https?:\/\//i.test(url)) return null;
+  previewAllowPrivate = allowPrivate;
+  if (previewsRunning >= PREVIEW_PARALLEL) {
+    await new Promise((resolve) => {
+      previewQueue.push(resolve);
+    });
+  }
+  previewsRunning += 1;
+  try {
+    return await capturePage(url);
+  } finally {
+    previewsRunning -= 1;
+    previewQueue.shift()?.();
+  }
+}
+
 // ---------------------------------------------------- calls from the page
 
 const trusted = (event) => isOurs(event.senderFrame?.url || '');
@@ -246,6 +403,18 @@ async function runSelfTest() {
     if (!shown) throw new Error('The window did not show the app');
     step('window shows the app');
     w.destroy();
+
+    const jpeg = await capturePage('data:text/html,<body style="margin:0;background:rgb(200,30,60)"></body>', { settle: 300 });
+    if (!jpeg) throw new Error('No picture of the page was taken');
+    const picture = nativeImage.createFromBuffer(jpeg);
+    const { width, height } = picture.getSize();
+    const px = picture.toBitmap(); // BGRA
+    const at = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+    const [b, g, r] = [px[at], px[at + 1], px[at + 2]];
+    if (width !== PREVIEW_WIDTH || Math.abs(r - 200) > 25 || Math.abs(g - 30) > 25 || Math.abs(b - 60) > 25) {
+      throw new Error(`The picture of the page is wrong: ${width}x${height}, rgb(${r}, ${g}, ${b})`);
+    }
+    step('took a picture of a page');
     result.ok = true;
   } catch (err) {
     result.error = String(err?.stack || err);
@@ -266,6 +435,7 @@ async function main() {
       dataDir: path.join(app.getPath('userData'), 'data'),
       appName: APP_NAME,
       deviceName: process.env.BOOKMARKS_DEVICE_NAME || os.hostname(),
+      screenshot,
     });
   } catch (err) {
     if (selfTest) {
@@ -279,7 +449,9 @@ async function main() {
     app.exit(1);
     return;
   }
-  app.on('web-contents-created', (event, contents) => wireContents(contents));
+  app.on('web-contents-created', (event, contents) => {
+    if (!creatingPreview) wireContents(contents);
+  });
   if (selfTest) {
     await runSelfTest();
     return;
