@@ -369,7 +369,7 @@ export function helpDialog() {
         h('li', 'With “Manual order” sorting, drag cards onto each other to reorder them.'),
         h('li', 'Select several items with the checkbox on each card, Ctrl/⌘-click or Shift-click, then use the toolbar to move, tag or delete them.'),
         h('li', 'Deleted items go to the Trash (bottom of the sidebar), where they can be restored.'),
-        h('li', 'Folders in the ', h('strong', 'Public'), ' section can be shared on your public page (Tools → Public settings).')),
+        S.status.desktop ? null : h('li', 'Folders in the ', h('strong', 'Public'), ' section can be shared on your public page (Tools → Public settings).')),
       h('h3.settings-h', 'Keyboard shortcuts'),
       h('table.kbd-table',
         row([key('/')], 'Search'),

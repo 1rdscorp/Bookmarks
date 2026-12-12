@@ -136,8 +136,13 @@ export class SyncService {
    * @param {import('./store.js').Store} opts.store
    * @param {number} opts.userId  the account whose library is synced
    */
-  constructor({ db, store, userId, interval = 3000, compactAfter = 300, now = Date.now, deviceName = os.hostname(), log = console }) {
+  constructor({
+    db, store, userId, interval = 3000, compactAfter = 300, now = Date.now, deviceName = os.hostname(), log = console,
+    afterImport = null,
+  }) {
     this.db = db;
+    /** Runs after changes from other computers were applied. */
+    this.afterImport = afterImport;
     this.store = store;
     this.userId = userId;
     this.interval = interval;
@@ -627,6 +632,11 @@ export class SyncService {
       transaction(this.db, () => this.applying(() => this.fixFolderCycles()));
       this.saveClock();
       this.revision += 1;
+      try {
+        this.afterImport?.();
+      } catch (err) {
+        this.log.error?.('After import:', err);
+      }
     }
     return applied;
   }

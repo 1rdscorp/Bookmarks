@@ -15,11 +15,12 @@ function idList(body) {
   return body.ids.map(toInt).filter((n) => n !== null).slice(0, 10_000);
 }
 
-export function registerDataRoutes(router, { db, store }) {
+export function registerDataRoutes(router, { db, config, store }) {
   // ---------------------------------------------------------------- folders
   router.get('/api/folders', (ctx) => {
     const module = assertModule(ctx.query.get('module'));
-    return { folders: store.listFolders(ctx.user.id, module), publicSection: PUBLIC_MODULES.has(module) };
+    // The desktop app has no public page, so no Public section either.
+    return { folders: store.listFolders(ctx.user.id, module), publicSection: !config.desktop && PUBLIC_MODULES.has(module) };
   });
 
   router.post('/api/folders', async (ctx) => {

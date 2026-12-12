@@ -177,12 +177,15 @@ export function registerAuthRoutes(router, { db, config, store, screenshot }) {
   });
 }
 
-/** Give a brand new account a little starter content. */
-export function seedNewUser(store, userId) {
+/**
+ * Give a brand new account a little starter content. `publicSection`: the
+ * account has a public page (not in the desktop app).
+ */
+export function seedNewUser(store, userId, { publicSection = true } = {}) {
   store.tx(() => {
     const dev = store.createFolder(userId, { module: 'bookmarks', name: 'Programming', color: '' });
     store.createFolder(userId, { module: 'bookmarks', name: 'Reading', color: 'yellow' });
-    store.createFolder(userId, { module: 'bookmarks', name: 'Shared links', section: 'public', color: 'green' });
+    if (publicSection) store.createFolder(userId, { module: 'bookmarks', name: 'Shared links', section: 'public', color: 'green' });
     store.createItem(userId, {
       module: 'bookmarks', folderId: dev.id, title: 'MDN Web Docs', tags: ['reference', 'web'],
       data: { url: 'https://developer.mozilla.org/', description: 'Resources for developers, by developers.' },
