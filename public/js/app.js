@@ -1,4 +1,5 @@
 import { api, fileUrl, isOwnChange, setUnauthorizedHandler } from './api.js';
+import { applyAppearance } from './appearance.js';
 import {
   $, clear, closeMenu, closeTopModal, confirmDialog, h, hasOpenModal, iconButton, initials, promptDialog, showMenu, toast,
 } from './dom.js';
@@ -1135,6 +1136,7 @@ async function boot() {
 }
 
 function start() {
+  applyAppearance(S.user.settings);
   buildLayout();
   window.addEventListener('hashchange', onRoute);
   onRoute();

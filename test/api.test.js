@@ -468,6 +468,15 @@ describe('API', () => {
     assert.equal(res.data.user.settings.views.evil, undefined);
     assert.equal(res.data.user.settings.openInNewTab, false);
 
+    // Appearance: the standard look until changed; unknown choices are ignored.
+    const look = (u) => ({ fontFamily: u.settings.fontFamily, fontSize: u.settings.fontSize, folderIconSize: u.settings.folderIconSize });
+    assert.deepEqual(look(res.data.user), { fontFamily: 'default', fontSize: 100, folderIconSize: 15 });
+    res = await a.patch('/api/me', { settings: { fontFamily: 'georgia', fontSize: 130, folderIconSize: 22 } });
+    assert.deepEqual(look(res.data.user), { fontFamily: 'georgia', fontSize: 130, folderIconSize: 22 });
+    res = await a.patch('/api/me', { settings: { fontFamily: 'Comic Sans; color: red', fontSize: 1000, folderIconSize: '22' } });
+    assert.deepEqual(look(res.data.user), { fontFamily: 'georgia', fontSize: 130, folderIconSize: 22 });
+    assert.deepEqual(look((await a.get('/api/me')).data.user), { fontFamily: 'georgia', fontSize: 130, folderIconSize: 22 });
+
     res = await a.post('/api/me/password', { currentPassword: 'nope', newPassword: 'new password 1' });
     assert.equal(res.status, 400);
     res = await a.post('/api/me/password', { currentPassword: 'correct horse', newPassword: 'new password 1' });

@@ -12,7 +12,15 @@ export const DEFAULT_SETTINGS = {
   rightPanel: true,
   avatarColor: '#1f4f3f',
   avatarFile: null,
+  // Appearance; the choices match public/js/appearance.js.
+  fontFamily: 'default',
+  fontSize: 100,
+  folderIconSize: 15,
 };
+
+const FONT_FAMILIES = ['default', 'segoe', 'arial', 'calibri', 'verdana', 'tahoma', 'trebuchet', 'georgia', 'times', 'consolas'];
+const FONT_SIZES = [90, 100, 115, 130, 150];
+const FOLDER_ICON_SIZES = [15, 18, 22, 28];
 
 export function publicUser(row) {
   const settings = { ...DEFAULT_SETTINGS, ...JSON.parse(row.settings || '{}') };
@@ -42,6 +50,9 @@ function sanitizeSettings(input, current) {
     if (key in input) out[key] = Boolean(input[key]);
   }
   if (typeof input.avatarColor === 'string' && /^#[0-9a-f]{6}$/i.test(input.avatarColor)) out.avatarColor = input.avatarColor;
+  if (FONT_FAMILIES.includes(input.fontFamily)) out.fontFamily = input.fontFamily;
+  if (FONT_SIZES.includes(input.fontSize)) out.fontSize = input.fontSize;
+  if (FOLDER_ICON_SIZES.includes(input.folderIconSize)) out.folderIconSize = input.folderIconSize;
   return out;
 }
 

@@ -1,10 +1,14 @@
 import { api } from '../api.js';
 import {
-  download, field, h, hiddenSubmit, modal, pickFiles, tagInput, toast,
+  FOLDER_ICON_SIZES, FONTS, TEXT_SIZES, applyAppearance,
+} from '../appearance.js';
+import {
+  confirmDialog, download, field, h, hiddenSubmit, modal, pickFiles, tagInput, toast,
 } from '../dom.js';
 import { icon } from '../icons.js';
 import { parseNetscapeBookmarks, parseVcards } from '../importers.js';
 import { FOLDER_COLORS, app } from '../state.js';
+import { refreshPreviews, refreshingPreviews } from './bookmarks.js';
 import { selectedFolder } from './common.js';
 
 const S = app.state;
@@ -158,6 +162,52 @@ export function settingsDialog() {
   const avatarColor = h('input.input.color-input', { type: 'color', value: s.avatarColor || '#1f4f3f' });
   const newTab = h('input', { type: 'checkbox', checked: s.openInNewTab });
   const confirmDel = h('input', { type: 'checkbox', checked: s.confirmDelete });
+
+  // Appearance: shown right away, kept only when the settings are saved.
+  const choice = (options, selected, style) => h('select.input', options.map((o) => h('option', {
+    value: String(o.value ?? o.id),
+    selected: String(o.value ?? o.id) === String(selected),
+    style: style ? style(o) : null,
+  }, o.label)));
+  const fontSel = choice(FONTS, s.fontFamily, (f) => (f.stack ? { fontFamily: f.stack } : null));
+  const sizeSel = choice(TEXT_SIZES.map((t) => ({ ...t, label: t.value === 100 ? `${t.label} (100%)` : `${t.label} (${t.value}%)` })), s.fontSize);
+  const iconSel = choice(FOLDER_ICON_SIZES, s.folderIconSize);
+  const appearance = () => ({
+    fontFamily: fontSel.value,
+    fontSize: Number(sizeSel.value),
+    folderIconSize: Number(iconSel.value),
+  });
+  // Sized by the --folder-icon variable, so it follows the preview.
+  const iconPreview = h('span.folder-icon-preview', ['yellow', 'blue', 'green'].map((c) => icon('folder', `folder-color-${c}`)));
+  for (const sel of [fontSel, sizeSel, iconSel]) sel.addEventListener('change', () => applyAppearance({ ...S.user.settings, ...appearance() }));
+
+  // Refresh every bookmark's preview.
+  const keepUploaded = h('input', { type: 'checkbox', checked: true });
+  const refreshAll = async () => {
+    if (refreshingPreviews()) {
+      toast('Previews are already being refreshed');
+      return;
+    }
+    let items;
+    try {
+      ({ items } = await api.get('/api/items?module=bookmarks&folder=all'));
+    } catch (err) {
+      app.notifyError(err);
+      return;
+    }
+    const targets = items.filter((i) => /^https?:/i.test(i.data.url || ''));
+    if (!targets.length) {
+      toast('There are no bookmarks to refresh');
+      return;
+    }
+    const ok = await confirmDialog(
+      `${S.status.screenshots ? 'Each site is opened again and a new picture of it is taken' : 'Each site is loaded again for its preview image and icon'}. `
+      + `With ${targets.length} bookmark${targets.length === 1 ? '' : 's'} this can take ${targets.length > 30 ? 'several minutes' : 'a minute or two'}; `
+      + 'you can keep working, and stop it from the message at the bottom of the window.',
+      { title: `Refresh previews of ${targets.length} bookmark${targets.length === 1 ? '' : 's'}?`, okLabel: 'Refresh all' },
+    );
+    if (ok) refreshPreviews(targets, { keepUploaded: keepUploaded.checked });
+  };
   let avatarFile = s.avatarFile;
   let avatarChanged = false;
   const avatarBox = h('div.avatar-edit');
@@ -208,6 +258,8 @@ export function settingsDialog() {
   const m = modal({
     title: 'Settings',
     size: 'md',
+    // Drop a previewed appearance that wasn't saved.
+    onClose: () => applyAppearance(S.user.settings),
     content: h('div.settings',
       h('h3.settings-h', 'Profile'),
       h('div.form', avatarBox, field('Display name', displayName), S.status.desktop ? null : h('p.field-hint', `Username: ${user.username}`)),
@@ -215,6 +267,17 @@ export function settingsDialog() {
       h('div.form',
         h('label.check', newTab, 'Open bookmarks in a new tab'),
         h('label.check', confirmDel, 'Ask before moving several items to the trash')),
+      h('h3.settings-h', 'Appearance'),
+      h('div.form',
+        h('div.form-cols', field('Font', fontSel), field('Text size', sizeSel)),
+        h('div.form-cols', field('Folder icon size', iconSel, 'Folders in the left sidebar'), h('div.field', h('span.field-label', 'Preview'), iconPreview))),
+      h('h3.settings-h', 'Bookmark previews'),
+      h('div.form',
+        h('p.field-hint.settings-text', S.status.screenshots
+          ? 'Take a new picture of every bookmark\'s site and fetch its icon again, for example after sites have changed.'
+          : 'Fetch the preview image and icon of every bookmark again, for example after sites have changed.'),
+        h('label.check', keepUploaded, 'Keep pictures I uploaded myself'),
+        h('div', h('button.btn', { type: 'button', onclick: refreshAll }, icon('refresh'), 'Refresh all previews'))),
       ...(S.status.desktop
         ? [h('h3.settings-h', 'Sync between computers'),
           h('div', h('button.btn', { type: 'button', onclick: () => import('./sync.js').then((x) => x.syncDialog()) }, icon('cloud'), 'Sync settings…'))]
@@ -233,7 +296,9 @@ export function settingsDialog() {
           try {
             const body = {
               displayName: displayName.value,
-              settings: { openInNewTab: newTab.checked, confirmDelete: confirmDel.checked, avatarColor: avatarColor.value },
+              settings: {
+                openInNewTab: newTab.checked, confirmDelete: confirmDel.checked, avatarColor: avatarColor.value, ...appearance(),
+              },
             };
             if (avatarChanged) body.avatarFile = avatarFile;
             const { user: updated } = await api.patch('/api/me', body);

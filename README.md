@@ -15,7 +15,9 @@ A self-hosted web app for keeping your **bookmarks, contacts, notes and document
   - alphabetical sorting;
   - import and export;
   - keyboard shortcuts;
-  - a layout that works on phones.
+  - a layout that works on phones;
+  - a choice of font, text size and folder icon size (**Settings → Appearance**).
+- **Previews**: refresh one bookmark's preview from its menu, the ones missing in a folder with **Get thumbnails**, or every bookmark at once with **Settings → Refresh all previews**.
 - **Public page**: share the bookmark folders you put under **Public** at `/u/<username>` (read-only, off by default).
 - **Multi-user**: each account sees only its own data. Registration closes after the first account unless you allow it.
 
@@ -55,7 +57,7 @@ The app isn't code-signed, so Windows may say "Windows protected your PC". Click
 
 There is no sign-in: the app opens straight into your library. Your data is kept in `%APPDATA%\Bookmarks`, which **File → Open data folder** opens. Press **Alt** to show the menu bar.
 
-**Pictures of sites.** When you save a link, the app opens the page in a hidden window and takes a picture of it for the bookmark's card. The picture shows the page as it looks on a laptop screen. To give older bookmarks a picture too, click **Get thumbnails** in the tools panel; pictures you uploaded yourself are kept. The hidden window keeps no cookies and is not allowed to download, open windows, show pop-ups or play sound. The web version has no browser to take pictures with, so its cards use the image the page itself suggests.
+**Pictures of sites.** When you save a link, the app opens the page in a hidden window and takes a picture of it for the bookmark's card. The picture shows the page as it looks on a laptop screen. To give older bookmarks a picture too, click **Get thumbnails** in the tools panel; pictures you uploaded yourself are kept. To take a new picture of every bookmark's site, for example after sites have changed, use **Settings → Refresh all previews**. You can keep working while it runs, and stop it from the message at the bottom of the window. The hidden window keeps no cookies and is not allowed to download, open windows, show pop-ups or play sound. The web version has no browser to take pictures with, so its cards use the image the page itself suggests.
 
 ### Use it in Firefox or another browser
 

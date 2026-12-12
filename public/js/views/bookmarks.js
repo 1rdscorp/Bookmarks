@@ -277,7 +277,57 @@ function quickBox() {
 
 // ------------------------------------------------------------------- tools
 
-async function getThumbnails() {
+let refreshing = false;
+
+/**
+ * Fetch the preview (picture of the site and icon) of each bookmark again,
+ * a few at a time, with progress and a Stop button in a message.
+ * `keepUploaded` keeps pictures the user uploaded.
+ */
+export async function refreshPreviews(targets, { keepUploaded = true } = {}) {
+  if (refreshing) {
+    toast('Previews are already being refreshed');
+    return;
+  }
+  refreshing = true;
+  let stopped = false;
+  let done = 0;
+  let found = 0;
+  const total = targets.length;
+  const progress = toast(`Refreshing previews 0/${total}…`, {
+    timeout: 0,
+    action: { label: 'Stop', run: () => { stopped = true; } },
+  });
+  const queue = [...targets];
+  const worker = async () => {
+    while (queue.length && !stopped) {
+      const item = queue.shift();
+      try {
+        const res = await api.post(`/api/items/${item.id}/refresh-meta`, { keepUploaded });
+        if (res.found.thumb || res.found.icon) found += 1;
+      } catch {
+        /* skip pages that cannot be loaded */
+      }
+      done += 1;
+      progress.update(`Refreshing previews ${done}/${total}…`);
+    }
+  };
+  try {
+    await Promise.all([worker(), worker(), worker()]);
+  } finally {
+    refreshing = false;
+    progress.close();
+  }
+  toast(stopped
+    ? `Stopped after ${done} of ${total} bookmark(s); ${found} updated`
+    : `Updated previews for ${found} of ${total} bookmark(s)`, { timeout: 8000 });
+  app.loadItems();
+}
+
+/** True while refreshPreviews() is running. */
+export const refreshingPreviews = () => refreshing;
+
+function getThumbnails() {
   // Where the app can take pictures of sites, a page's own image is replaced
   // too; an image you uploaded yourself is kept.
   const shots = app.state.status.screenshots;
@@ -287,27 +337,7 @@ async function getThumbnails() {
     toast(shots ? 'Every bookmark in this view already has a picture of its site' : 'Every bookmark in this view already has a preview');
     return;
   }
-  const t = toast(`Fetching previews 0/${targets.length}…`, { timeout: 0 });
-  let done = 0;
-  let found = 0;
-  const queue = [...targets];
-  const worker = async () => {
-    while (queue.length) {
-      const item = queue.shift();
-      try {
-        const res = await api.post(`/api/items/${item.id}/refresh-meta`, { keepUploaded: true });
-        if (res.found.thumb || res.found.icon) found += 1;
-      } catch {
-        /* skip pages that cannot be loaded */
-      }
-      done += 1;
-      t.update(`Fetching previews ${done}/${targets.length}…`);
-    }
-  };
-  await Promise.all([worker(), worker(), worker()]);
-  t.close();
-  toast(`Updated previews for ${found} of ${targets.length} bookmark(s)`);
-  app.loadItems();
+  refreshPreviews(targets, { keepUploaded: true });
 }
 
 export const bookmarksModule = {
