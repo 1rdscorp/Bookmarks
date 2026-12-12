@@ -99,8 +99,21 @@ async function ensureDesktopUser(db, store) {
     .prepare('INSERT INTO users (username, password_hash, display_name, settings, created_at) VALUES (?, ?, ?, ?, ?)')
     .run('me', hash, displayName, JSON.stringify(DEFAULT_SETTINGS), nowIso());
   const userId = Number(info.lastInsertRowid);
-  seedNewUser(store, userId);
+  seedNewUser(store, userId, { publicSection: false });
   return userId;
+}
+
+/**
+ * The desktop app has no public page, so it shows no Public section: move
+ * folders that are there (from older versions, or from another computer
+ * that runs one) to the end of the private folders. Returns how many moved.
+ */
+export function movePublicFolders(db, store, userId) {
+  const top = db
+    .prepare(`SELECT id FROM folders WHERE user_id = ? AND section = 'public' AND parent_id IS NULL ORDER BY position, id`)
+    .all(userId);
+  for (const { id } of top) store.updateFolder(userId, id, { section: 'private' });
+  return top.length;
 }
 
 /**
@@ -130,9 +143,14 @@ export async function startDesktopServer({
   const db = openDb(config.dataDir);
   const store = new Store(db, config);
   const userId = await ensureDesktopUser(db, store);
-  const sync = new SyncService({ db, store, userId, interval: syncInterval, deviceName, log });
+  const sync = new SyncService({
+    db, store, userId, interval: syncInterval, deviceName, log,
+    afterImport: () => movePublicFolders(db, store, userId),
+  });
   // Start recording changes before the first request can make any.
   sync.start();
+  // After sync.start(), so that other computers get the move too.
+  movePublicFolders(db, store, userId);
 
   const links = new BrowserLinks();
   const desktop = {

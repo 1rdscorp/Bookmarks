@@ -6,7 +6,7 @@ import { after, describe, test } from 'node:test';
 import { loadConfig } from '../server/config.js';
 import { openDb } from '../server/db.js';
 import { SESSION_COOKIE } from '../server/auth.js';
-import { startDesktopServer } from '../server/desktop.js';
+import { movePublicFolders, startDesktopServer } from '../server/desktop.js';
 import { Store } from '../server/store.js';
 import { SYNC_FOLDER_NAME, SyncService } from '../server/sync.js';
 import { nowIso } from '../server/util.js';
@@ -367,6 +367,70 @@ describe('sync between computers', () => {
 });
 
 describe('desktop server', () => {
+  test('has no Public section: folders there move to the private ones', async () => {
+    const dataDir = tmpDir('bh-desktop-');
+    let app = await startDesktopServer({ dataDir, port: 0, syncInterval: 0, deviceName: 'Test PC', log: quiet });
+    const folders = async () => {
+      const res = await fetch(`${app.url}/api/folders?module=bookmarks`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${app.newSessionToken()}` },
+      });
+      return res.json();
+    };
+    try {
+      const fresh = await folders();
+      assert.equal(fresh.publicSection, false);
+      assert.deepEqual(fresh.folders.filter((f) => f.section === 'public'), [], 'a new library has no public folders');
+    } finally {
+      await app.close();
+    }
+
+    // A library from version 1.2, with folders under Public.
+    const db = openDb(dataDir);
+    const store = new Store(db, loadConfig({ dataDir }));
+    const shared = store.createFolder(1, { module: 'bookmarks', name: 'Shared links', section: 'public' });
+    const inner = store.createFolder(1, { module: 'bookmarks', name: 'Inner', parentId: shared.id });
+    store.createItem(1, { module: 'bookmarks', folderId: inner.id, title: 'Kept', data: { url: 'https://kept.example' } });
+    db.close();
+
+    app = await startDesktopServer({ dataDir, port: 0, syncInterval: 0, deviceName: 'Test PC', log: quiet });
+    try {
+      const after = (await folders()).folders;
+      assert.deepEqual(after.filter((f) => f.section === 'public'), []);
+      const moved = after.find((f) => f.name === 'Shared links');
+      assert.equal(moved.section, 'private');
+      assert.equal(moved.parentId, null);
+      assert.equal(after.find((f) => f.name === 'Inner').parentId, moved.id, 'subfolders stay inside');
+      const top = after.filter((f) => f.parentId === null).sort((x, y) => x.position - y.position);
+      assert.equal(top.at(-1).id, moved.id, 'placed after the other private folders');
+      const res = await fetch(`${app.url}/api/items?module=bookmarks&folder=${after.find((f) => f.name === 'Inner').id}`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${app.newSessionToken()}` },
+      });
+      assert.deepEqual((await res.json()).items.map((i) => i.title), ['Kept']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('public folders made on a computer with an older version move too, everywhere', () => {
+    const now = testClock();
+    const shared = tmpDir('bh-cloud-');
+    // A runs this version; B an older one that still has a Public section.
+    const a = computer('A', now, { afterImport: () => movePublicFolders(a.db, a.store, 1) });
+    const b = computer('B', now);
+    a.sync.enable(shared, null);
+    b.sync.enable(shared, 'replace');
+
+    now.advance();
+    const pub = b.store.createFolder(1, { module: 'bookmarks', name: 'From B', section: 'public' });
+    b.store.createFolder(1, { module: 'bookmarks', name: 'B inner', parentId: pub.id });
+    syncAll(b, a);
+    assert.equal(folderByName(a, 'From B').section, 'private');
+    assert.equal(folderByName(a, 'B inner').section, 'private');
+    syncAll(a, b);
+    assert.equal(folderByName(b, 'From B').section, 'private', 'the other computer gets the move');
+    assert.deepEqual(library(a), library(b));
+  });
+
   test('signs in by itself, only answers to localhost and offers sync', async () => {
     const dataDir = tmpDir('bh-desktop-');
     const shared = tmpDir('bh-cloud-');

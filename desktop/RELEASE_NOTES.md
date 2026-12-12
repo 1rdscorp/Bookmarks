@@ -5,6 +5,11 @@ Download **Bookmarks-Setup-….exe** and run it. It installs the app for your Wi
 
 The app isn't code-signed, so Windows may show "Windows protected your PC". Click **More info → Run anyway**.
 
+**New in 1.3**
+- **Settings → Appearance**: choose the font, the text size (up to 150%) and the size of the folder icons in the left sidebar. Changes show right away and are kept when you click **Save settings**.
+- **Settings → Refresh all previews**: take a new picture of every bookmark's site at once, with progress and a **Stop** button. Pictures you uploaded yourself are kept unless you untick that option.
+- The **Public** section is gone from the sidebar, because the app has no public page. Folders that were in it move to the end of your private folders, with everything inside them.
+
 **New in 1.2**
 - **Open in browser**: use your library in Firefox, Chrome or Edge on the same computer, alongside the app. Open the menu under your name → **Open in browser**. After that, `http://127.0.0.1:47231` opens your library in that browser while the app is running, so you can bookmark it or add it to Firefox's Shortcuts.
 - Changes made in the browser show up in the app's window within a few seconds, and the other way round.
